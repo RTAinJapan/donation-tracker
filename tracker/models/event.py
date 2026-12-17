@@ -33,6 +33,13 @@ _currencyChoices = (
     ('USD', 'US Dollars'),
     ('CAD', 'Canadian Dollars'),
     ('EUR', 'Euros'),
+    ('JPY', 'Japanese Yens'),  # fork
+)
+
+# fork: RTAinJapan receiver types
+_receiverTypeChoices = (
+    ('default', 'Default'),
+    ('msf2021', '国境なき医師団'),
 )
 
 logger = logging.getLogger(__name__)
@@ -110,6 +117,18 @@ class Event(models.Model):
         blank=True,
         verbose_name='Receiver Name (Short)',
         help_text='Useful for space constrained displays',
+    )
+    # fork: RTAinJapan
+    receivertype = models.CharField(
+        max_length=16,
+        null=False,
+        blank=False,
+        default=_receiverTypeChoices[0][0],
+        choices=_receiverTypeChoices,
+        verbose_name='Receiver Type',
+    )
+    receivernotice = models.TextField(
+        max_length=1024, blank=True, verbose_name='Receiver Notice Message'
     )
     receiver_solicitation_text = models.CharField(
         max_length=128,
@@ -806,7 +825,10 @@ class Talent(models.Model):
     )
     stream = models.URLField(max_length=128, blank=True)
     twitter = models.SlugField(max_length=15, blank=True)
-    youtube = models.SlugField(max_length=20, blank=True)
+    youtube = models.CharField(max_length=30, blank=True)  # fork: handles like '@foo-bar'
+    # fork: RTAinJapan socials
+    twitch = models.SlugField(max_length=25, blank=True)
+    nico = models.SlugField(max_length=12, blank=True, verbose_name='ニコニココミュニティID（co有）')
     platform = models.CharField(
         max_length=20,
         default='TWITCH',
@@ -815,6 +837,7 @@ class Talent(models.Model):
             ('MIXER', 'Mixer'),
             ('FACEBOOK', 'Facebook'),
             ('YOUTUBE', 'Youtube'),
+            ('NICO', 'niconico'),  # fork
         ),
         help_text='Streaming Platforms',
     )

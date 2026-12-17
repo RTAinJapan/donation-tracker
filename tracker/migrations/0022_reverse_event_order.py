@@ -7,6 +7,8 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('tracker', '0021_merge_20210628_2126'),
+        # fork: run RTAinJapan's own migrations (0021-0027) before upstream's 0022+
+        ('tracker', '0028_fork_keep_commentators_text'),
     ]
 
     operations = [
