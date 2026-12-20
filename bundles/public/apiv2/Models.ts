@@ -306,6 +306,8 @@ export interface Talent extends ModelBase {
   stream: string;
   twitter: string;
   youtube: string;
+  twitch: string; // fork
+  nico: string; // fork
   platform: string;
   pronouns: string;
 }

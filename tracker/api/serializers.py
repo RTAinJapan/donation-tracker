@@ -1035,6 +1035,8 @@ class TalentSerializer(
             'stream',
             'twitter',
             'youtube',
+            'twitch',  # fork
+            'nico',  # fork
             'platform',
             'pronouns',
         )
