@@ -402,7 +402,9 @@ class DonateViewSet(GenericViewSet):
             assert len(custom) < 256, 'custom field too long, report this as a bug'
             paypal_dict = {
                 'amount': str(donation.amount),
-                'cmd': '_donations',
+                # fork: 日本の PayPal アカウントでは「寄付」ボタン（_donations）が
+                # 使えないので、通常の支払い（_xclick）として送る
+                'cmd': '_xclick',
                 'business': donation.event.paypalemail,
                 'image_url': donation.event.paypalimgurl,
                 'item_name': donation.event.receivername,
@@ -413,7 +415,8 @@ class DonateViewSet(GenericViewSet):
                 ),
                 'custom': custom,
                 'currency_code': donation.event.paypalcurrency,
-                'no_shipping': 0,
+                # fork: 配送先住所を聞かない
+                'no_shipping': 1,
             }
             form = PayPalPaymentsForm(button_type='donate', initial=paypal_dict)
 

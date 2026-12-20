@@ -351,6 +351,9 @@ class TestDonate(APITestCase):
             self.assertTemplateUsed(response, 'tracker/paypal_redirect.html')
             form_data = response.context['form'].initial
             self.assertEqual(Decimal(form_data['amount']), donation.amount)
+            # fork: 日本の PayPal アカウント向けの送り方
+            self.assertEqual(form_data['cmd'], '_xclick')
+            self.assertEqual(form_data['no_shipping'], 1)
             custom = Signer(
                 salt=str(donation.amount.quantize(Decimal('0.00')))
             ).unsign_object(form_data['custom'].split(':', maxsplit=2)[2])
