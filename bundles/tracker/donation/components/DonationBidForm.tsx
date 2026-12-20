@@ -91,16 +91,16 @@ const DonationBidForm = (props: DonationBidFormProps) => {
       <Header size={Header.Sizes.H5}>{incentive.name}</Header>
       <Text size={Text.Sizes.SIZE_14}>{incentive.description}</Text>
       {incentive.accepted_number && incentive.accepted_number > 1 && (
-        <Text size={Text.Sizes.SIZE_14}>Top {incentive.accepted_number} options will be used!</Text>
+        <Text size={Text.Sizes.SIZE_14}>上位 {incentive.accepted_number} 個の選択肢が採用されます！</Text>
       )}
 
       {incentive.goal &&
         (incentive.repeat ? (
           <>
             <Text>
-              {`Repeats every ${eventCurrency(incentive.repeat)}! Only ${eventCurrency(incentive.repeat - (incentive.total % incentive.repeat))} to reach the next goal!`}
+              {`${eventCurrency(incentive.repeat)} ごとに繰り返し！次の目標まであと ${eventCurrency(incentive.repeat - (incentive.total % incentive.repeat))}！`}
               <ProgressBar progress={((incentive.total % incentive.repeat) / incentive.repeat) * 100} />
-              Total Raised: <span>{eventCurrency(incentive.total)}</span>
+              現在の達成金額: <span>{eventCurrency(incentive.total)}</span>
             </Text>
           </>
         ) : (
@@ -116,7 +116,7 @@ const DonationBidForm = (props: DonationBidFormProps) => {
               </React.Fragment>
             ))}
             <Text marginless>
-              Total Raised: <span>{`${eventCurrency(incentive.total)} / ${eventCurrency(fullGoal)}`}</span>
+              現在の達成金額: <span>{`${eventCurrency(incentive.total)} / ${eventCurrency(fullGoal)}`}</span>
             </Text>
           </>
         ))}
@@ -124,11 +124,11 @@ const DonationBidForm = (props: DonationBidFormProps) => {
       <CurrencyInput
         value={Math.min(allocatedAmount, remainingDonationTotal)}
         name="incentiveBidAmount"
-        label="Amount to put towards incentive"
+        label="インセンティブに加える金額"
         currency={event.paypalcurrency}
         hint={
           <React.Fragment>
-            You have <strong>{remainingDonationTotalString}</strong> remaining.
+            残り <strong>{remainingDonationTotalString}</strong> です。
           </React.Fragment>
         }
         onChange={setAllocatedAmount}
@@ -151,7 +151,7 @@ const DonationBidForm = (props: DonationBidFormProps) => {
       {incentive.allowuseroptions && (
         <>
           <Checkbox
-            label="Nominate a new option!"
+            label="新しい選択肢を提案！"
             name="incentiveBidNewOption"
             checked={customOptionSelected}
             look={Checkbox.Looks.DENSE}
@@ -161,7 +161,7 @@ const DonationBidForm = (props: DonationBidFormProps) => {
             <TextInput
               value={customOption}
               name="incentiveBidCustomOption"
-              placeholder="Enter Option Here"
+              placeholder="内容を入力"
               onChange={setCustomOption}
               maxLength={incentive.option_max_length ?? undefined}
             />
@@ -176,7 +176,7 @@ const DonationBidForm = (props: DonationBidFormProps) => {
         fullwidth
         onClick={handleSubmitBid}
         data-testid="incentiveBidForm-submitBid">
-        Add
+        追加
       </Button>
     </div>
   );

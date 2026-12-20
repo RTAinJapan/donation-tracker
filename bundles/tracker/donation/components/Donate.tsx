@@ -26,6 +26,7 @@ import CurrencyInput from '@uikit/CurrencyInput';
 import ErrorAlert from '@uikit/ErrorAlert';
 import Header from '@uikit/Header';
 import LoadingDots from '@uikit/LoadingDots';
+import Markdown from '@uikit/Markdown';
 import Text from '@uikit/Text';
 import TextInput from '@uikit/TextInput';
 
@@ -37,7 +38,8 @@ import DonationPrizes from './DonationPrizes';
 
 import styles from './Donate.mod.css';
 
-const AMOUNT_PRESETS = [25, 50, 75, 100, 250, 500];
+// fork: 日本円向けの金額
+const AMOUNT_PRESETS = [250, 500, 750, 1000, 2500, 5000];
 
 function Internal({ event }: { event: Event }) {
   const { PRIVACY_POLICY_URL, SWEEPSTAKES_URL, PAYPAL_MAXIMUM_AMOUNT } = useConstants();
@@ -161,7 +163,7 @@ function Internal({ event }: { event: Event }) {
   if (!event.allow_donations) {
     return (
       <Container>
-        <Header>{event.name} is not currently accepting donations.</Header>
+        <Header>{event.name} は現在寄付を受け付けていません。</Header>
       </Container>
     );
   }
@@ -170,16 +172,22 @@ function Internal({ event }: { event: Event }) {
     <Container>
       {<form style={{ display: 'none' }} ref={confirmRef} action={confirmUrl} method="post" />}
       <Header size={Header.Sizes.H1} marginless>
-        Thank You For Your Donation
+        ご協力ありがとうございます。
       </Header>
-      <Text size={Text.Sizes.SIZE_16}>100% of your donation goes directly to {event.receivername}.</Text>
+      <Text size={Text.Sizes.SIZE_16}>いただいた寄付は全て {event.receivername} に直接送られます。</Text>
+      {/* fork: イベントごとのお知らせ */}
+      {event.receivernotice && (
+        <Text size={Text.Sizes.SIZE_14}>
+          <Markdown>{event.receivernotice}</Markdown>
+        </Text>
+      )}
       <section className={styles.section}>
         <ErrorAlert errors={allErrors?.comment} />
         <TextInput
           name="alias"
           value={donation.requested_alias}
-          label="Preferred Name/Alias"
-          hint="Leave blank to donate anonymously"
+          label="ニックネームなど"
+          hint="匿名での寄付をご希望の場合は空白にしてください。"
           size={TextInput.Sizes.LARGE}
           onChange={updateName}
           maxLength={32}
@@ -189,11 +197,11 @@ function Internal({ event }: { event: Event }) {
         <TextInput
           name="email"
           value={donation.requested_email}
-          label="Email Address"
+          label="メールアドレス"
           hint={
             PRIVACY_POLICY_URL && (
               <>
-                Click <Anchor href={PRIVACY_POLICY_URL}>here</Anchor> for our privacy policy
+                プライバシーポリシーは <Anchor href={PRIVACY_POLICY_URL}>こちら</Anchor>
               </>
             )
           }
@@ -208,13 +216,12 @@ function Internal({ event }: { event: Event }) {
           onChange={toggleWantsEmails}
           label={
             <Text size={Text.Sizes.SIZE_14}>
-              {event.receiver_solicitation_text || `Check here to receive emails from ${event.receivername}`}
+              {event.receiver_solicitation_text || `${event.receivername} からのメールを受け取る`}
             </Text>
           }>
           {event.receiver_privacy_policy && (
             <Text size={Text.Sizes.SIZE_12}>
-              Click <Anchor href={event.receiver_privacy_policy}>here</Anchor> for the privacy policy for{' '}
-              {event.receivername}
+              {event.receivername} のプライバシーポリシーは <Anchor href={event.receiver_privacy_policy}>こちら</Anchor>
             </Text>
           )}
         </Checkbox>
@@ -224,19 +231,21 @@ function Internal({ event }: { event: Event }) {
         <CurrencyInput
           name="amount"
           value={donation.amount}
-          label="Amount"
+          label="金額"
           currency={event?.paypalcurrency}
           hint={
             <React.Fragment>
-              Minimum donation is<strong> {eventCurrency(event.minimumdonation)}</strong>
+              最低寄付金額は <strong>{eventCurrency(event.minimumdonation)}</strong> です。
               <br />
-              Maximum donation is
-              <strong> {eventCurrency(event.maximum_paypal_donation ?? PAYPAL_MAXIMUM_AMOUNT)}</strong>
+              最高寄付金額は <strong>
+                {eventCurrency(event.maximum_paypal_donation ?? PAYPAL_MAXIMUM_AMOUNT)}
+              </strong>{' '}
+              です。
             </React.Fragment>
           }
           size={CurrencyInput.Sizes.LARGE}
           onChange={updateAmount}
-          step={0.01}
+          step={event.paypalcurrency === 'JPY' ? 1 : 0.01 /* fork: 日本円は 1 円単位 */}
           min={event.minimumdonation}
           max={event.maximum_paypal_donation ?? PAYPAL_MAXIMUM_AMOUNT}
         />
@@ -257,9 +266,9 @@ function Internal({ event }: { event: Event }) {
         <TextInput
           name="comment"
           value={donation.comment}
-          label="Leave a Comment?"
-          placeholder="Enter Comment Here"
-          hint="Please refrain from offensive language or hurtful remarks. All donation comments are screened and will be removed from the website if deemed unacceptable."
+          label="寄付にコメントを残しますか？"
+          placeholder="コメントを入力"
+          hint="攻撃的な表現や人を傷つける言葉は避けて下さい。全ての寄付コメントは一覧に表示され、不適切と判断された場合には削除されることがあります。"
           multiline
           onChange={updateComment}
           maxLength={5000}
@@ -282,10 +291,10 @@ function Internal({ event }: { event: Event }) {
         hasItems(bids) && (
           <section className={styles.section}>
             <ErrorAlert errors={allErrors?.bids} />
-            <Header size={Header.Sizes.H3}>Incentives</Header>
+            <Header size={Header.Sizes.H3}>インセンティブ</Header>
             <Text>
-              Donation incentives can be used to add bonus runs to the schedule and influence choices by runners. Would
-              you like to put your donation towards an incentive?
+              寄付によるインセンティブによって、RTA
+              のプレイ内容を変化させることができます。あなたの寄付をインセンティブに加えてみませんか？
             </Text>
             <DonationIncentives
               className={styles.incentives}
@@ -298,16 +307,19 @@ function Internal({ event }: { event: Event }) {
         )
       )}
       <section className={styles.section}>
-        <Header size={Header.Sizes.H3}>Donate!</Header>
+        <Header size={Header.Sizes.H3}>寄付</Header>
         <ErrorAlert errors={allErrors} />
         <APIErrorList errors={donateState.error} reset={reset} />
+        <Text>
+          ※PayPalの送金画面に遷移します。「説明」等の入力フォームが表示されることがありますが、空欄のままお進みください。
+        </Text>
         <Button
           size={Button.Sizes.LARGE}
           disabled={errors != null || donateState.isLoading}
           fullwidth
           onClick={handleSubmit}
           data-testid="donation-submit">
-          Donate {eventCurrency(donation.amount ?? 0)}
+          {eventCurrency(donation.amount ?? 0)} を寄付する
         </Button>
       </section>
       {event.receiver_logo && (

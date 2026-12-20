@@ -6,20 +6,20 @@ import { sum } from '@public/util/reduce';
 import { DonationFormEntry } from '@tracker/donation/validateDonation';
 
 export const BidErrors = {
-  NO_INCENTIVE: 'Bid must go towards an incentive',
-  NO_CHOICE: 'Bid must select a choice',
-  NO_AMOUNT: 'Bid amount is required',
+  NO_INCENTIVE: '投票はインセンティブに割り当ててください。',
+  NO_CHOICE: '投票では選択肢を選んでください。',
+  NO_AMOUNT: '投票金額を入力してください。',
 
   AMOUNT_MINIMUM: (min: number, currency: string) =>
-    `Bid amount must be greater than (${CurrencyUtils.asCurrency(min, { currency })})`,
+    `金額は ${CurrencyUtils.asCurrency(min, { currency })} 以上にしてください。`,
   AMOUNT_MAXIMUM: (max: number, currency: string) =>
-    `Amount is larger than remaining total (${CurrencyUtils.asCurrency(max, { currency })}).`,
+    `金額が残りの ${CurrencyUtils.asCurrency(max, { currency })} を超えています。`,
 
-  NO_CUSTOM_CHOICE: 'New option does not have a value',
-  CUSTOM_CHOICE_LENGTH: (maxLength: number) => `New choice must be less than ${maxLength} characters`,
+  NO_CUSTOM_CHOICE: '選択肢の内容を入力してください。',
+  CUSTOM_CHOICE_LENGTH: (maxLength: number) => `新しい選択肢は ${maxLength} 文字以下にしてください。`,
 
-  INVALID: 'Mismatched incentive. Please report this as a bug.',
-  INVALID_PARENT: 'Parent is mismatched. Please report this as a bug.',
+  INVALID: 'インセンティブが一致しません。不具合として報告してください。',
+  INVALID_PARENT: '親のインセンティブが一致しません。不具合として報告してください。',
 };
 
 export default function validateBid(

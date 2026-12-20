@@ -69,7 +69,7 @@ const renderDonate = async () => {
     expect(incentiveId).toBeDefined();
     await act(() => fireEvent.click(rendered.getByTestId(`incentiveform-incentive-${incentiveId}`)));
     if (bid.amount != null) {
-      await fillField(/Amount to put towards incentive/i, bid.amount.toString());
+      await fillField('インセンティブに加える金額', bid.amount.toString());
     }
 
     if (bid.custom != null) {
@@ -92,7 +92,7 @@ const renderDonate = async () => {
 
   await waitForSpinner(rendered);
 
-  await waitFor(() => expect(rendered.findByLabelText('Email Address')).not.toBeNull());
+  await waitFor(() => expect(rendered.findByLabelText('メールアドレス')).not.toBeNull());
 
   await waitForSpinner(rendered);
 
@@ -142,15 +142,15 @@ describe('Donate', () => {
 
   it('is submittable with just an amount set', async () => {
     const { submitForm, fillField, container } = await renderDonate();
-    await fillField(/amount/i, '10');
+    await fillField('金額', '10');
     await submitForm(mock, { amount: 10, requested_email: '', comment: '', requested_alias: '' });
     expect(container.querySelector('form')?.action).toMatch(confirm_url);
   });
 
   it('is submittable with no alias set', async () => {
     const { submitForm, fillField } = await renderDonate();
-    await fillField(/email/i, 'someone@example.com');
-    await fillField(/amount/i, '10');
+    await fillField('メールアドレス', 'someone@example.com');
+    await fillField('金額', '10');
     await submitForm(mock, {
       amount: 10,
       requested_email: 'someone@example.com',
@@ -161,10 +161,10 @@ describe('Donate', () => {
 
   it('is submittable with all donation fields filled out', async () => {
     const { submitForm, fillField } = await renderDonate();
-    await fillField(/alias/i, 'my name');
-    await fillField(/email/i, 'someone@example.com');
-    await fillField(/amount/i, '10');
-    await fillField(/comment/i, 'got a comment here');
+    await fillField('ニックネームなど', 'my name');
+    await fillField('メールアドレス', 'someone@example.com');
+    await fillField('金額', '10');
+    await fillField('寄付にコメントを残しますか？', 'got a comment here');
     await submitForm(mock, {
       amount: 10,
       requested_email: 'someone@example.com',
@@ -181,7 +181,7 @@ describe('Donate', () => {
 
     it('does not affect form submittability', async () => {
       const { addIncentive, getSubmitButton, fillField } = await renderDonate();
-      await fillField(/amount/i, '10');
+      await fillField('金額', '10');
       await addIncentive();
 
       expect(getSubmitButton().disabled).toBe(false);
@@ -189,7 +189,7 @@ describe('Donate', () => {
 
     it('works with a valid bid', async () => {
       const { addIncentive, fillField, fillBid, submitBid, submitForm } = await renderDonate();
-      await fillField(/amount/i, '10');
+      await fillField('金額', '10');
 
       const challengeId = bids.results.find(b => b.bid_type === 'challenge')?.id;
 
@@ -203,7 +203,7 @@ describe('Donate', () => {
 
     it('works with a custom bid option', async () => {
       const { addIncentive, fillField, fillBid, submitBid, submitForm } = await renderDonate();
-      await fillField(/amount/i, '10');
+      await fillField('金額', '10');
 
       const choiceId = bids.results.find(b => b.bid_type === 'choice')?.id;
 
@@ -217,7 +217,7 @@ describe('Donate', () => {
 
     it('can remove added bids', async () => {
       const { addIncentive, fillField, fillBid, getSubmitButton, submitBid, removeBid } = await renderDonate();
-      await fillField(/amount/i, '10');
+      await fillField('金額', '10');
 
       await addIncentive();
       await fillBid('122', { choiceId: '3', amount: 3.7, custom: 'idk' });

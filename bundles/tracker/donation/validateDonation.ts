@@ -7,18 +7,18 @@ import * as CurrencyUtils from '@public/util/currency';
 import { sum } from '@public/util/reduce';
 
 export const DonationErrors = {
-  NO_AMOUNT: 'Donation amount is not set',
+  NO_AMOUNT: '寄付額が設定されていません。',
 
   AMOUNT_MINIMUM: (min: number, currency: string) =>
-    `Donation amount is below the allowed minimum (${CurrencyUtils.asCurrency(min, { currency })})`,
+    `寄付額は最低金額の ${CurrencyUtils.asCurrency(min, { currency })} 以上にしてください。`,
   AMOUNT_MAXIMUM: (max: number, currency: string) =>
-    `Donation amount is above the allowed maximum (${CurrencyUtils.asCurrency(max, { currency })})`,
+    `寄付額は最高金額の ${CurrencyUtils.asCurrency(max, { currency })} 以下にしてください。`,
 
-  BID_SUM_EXCEEDS_TOTAL: 'Sum of bid amounts exceeds donation total.',
+  BID_SUM_EXCEEDS_TOTAL: 'インセンティブへの金額の合計が寄付額を超えています。',
 
-  INVALID_EMAIL: 'Email is not a valid email address',
+  INVALID_EMAIL: 'メールアドレスが正しくありません。',
 
-  DUPLICATE_BID_ASSIGNMENT: 'Cannot assign the same bid more than once.',
+  DUPLICATE_BID_ASSIGNMENT: '同じインセンティブには 1 回しか加えられません。',
 };
 
 function sortBid(a: DonationFormEntry['bids'][0], b: DonationFormEntry['bids'][0]) {

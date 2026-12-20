@@ -57,6 +57,7 @@ export interface Event extends ModelBase {
   receiver_solicitation_text: string;
   receiver_logo: string;
   receiver_privacy_policy: string;
+  receivernotice: string; // fork
   paypalcurrency: string;
   /**
    * @deprecated pseudo-alias for `screening_mode`

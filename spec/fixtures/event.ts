@@ -47,6 +47,7 @@ export function getFixtureEvent(overrides?: Omit<Partial<APIEvent>, ComputedFiel
     receiver_solicitation_text: 'Click here to receive emails from Receiver',
     receiver_logo: 'https://example.com/logo.png',
     receiver_privacy_policy: 'https://example.com/privacy/',
+    receivernotice: '', // fork
     paypalcurrency: 'USD',
     screening_mode: 'one_pass',
     allow_donations: true,

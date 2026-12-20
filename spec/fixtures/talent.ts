@@ -10,6 +10,9 @@ export function getFixtureTalent(overrides?: Partial<Talent>): Talent {
     youtube: 'Famous',
     platform: 'TWITCH',
     pronouns: 'any/all',
+    // fork
+    twitch: '',
+    nico: '',
     ...overrides,
   };
 }

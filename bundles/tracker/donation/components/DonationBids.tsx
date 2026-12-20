@@ -30,7 +30,7 @@ const BidItem = (props: BidItemProps) => {
       <div className={styles.bidHeader}>
         <div>
           <Text size={Text.Sizes.SIZE_14} marginless>
-            Choice: {`${incentive.full_name}${'name' in bid ? ` -- ${bid.name}` : ''}`}
+            選択: {`${incentive.full_name}${'name' in bid ? ` -- ${bid.name}` : ''}`}
           </Text>
         </div>
         <div>
@@ -42,7 +42,7 @@ const BidItem = (props: BidItemProps) => {
             size={Button.Sizes.SMALL}
             onClick={handleDelete(bid)}
             data-testid={`donationbid-remove-${'id' in bid ? bid.id : `${bid.parent}-custom`}`}>
-            Remove Bid
+            取り消す
           </Button>
         </div>
       </div>
