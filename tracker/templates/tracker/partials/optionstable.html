@@ -27,7 +27,7 @@
         {% include 'tracker/partials/option.html' with bid=option hidegoal=1 hiderun=hiderun only %}
     {% empty %}
         <tr>
-            <td colspan="6">No options yet!</td>
+            <td colspan="6">{% trans "No options yet!" %}</td>
         </tr>
     {% endfor %}
     </tbody>

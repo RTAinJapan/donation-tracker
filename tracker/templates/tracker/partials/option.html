@@ -9,7 +9,7 @@
           <a href="{% url 'tracker:bid' pk=bid.id %}">
             {{ bid.name }}
           </a>
-          {% if bid.chain %}({{ bid.total_steps }} steps){% endif %}
+          {% if bid.chain %}({% blocktrans count steps=bid.total_steps %}{{ steps }} step{% plural %}{{ steps }} steps{% endblocktrans %}){% endif %}
         {% endif %}
         {% if bid.children %}
             <button id="bidOptionShow-{{ bid.id }}"
@@ -18,7 +18,7 @@
                             $('#bidOptionHide-{{ bid.id }}').show();
                             $('#bidOptionData-{{ bid.id }}').show();
                             ">
-                Show Options
+                {% trans "Show Options" %}
             </button>
             <button style="display:none" id="bidOptionHide-{{ bid.id }}"
                     onclick="
@@ -26,7 +26,7 @@
                             $('#bidOptionHide-{{ bid.id }}').hide();
                             $('#bidOptionData-{{ bid.id }}').hide();
                             ">
-                Hide Options
+                {% trans "Hide Options" %}
             </button>
         {% endif %}
     </td>

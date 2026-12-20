@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% load static %}
 
 {% block title %}
-    {{ event.name }} &mdash; Cancelled
+    {% trans "Cancelled" %}
 {% endblock %}
 
 {% block head %}
@@ -10,5 +11,5 @@
 {% endblock %}
 
 {% block content %}
-    The transaction has been cancelled.  No money had been transferred.
+    {% trans "The transaction has been cancelled.  No money had been transferred." %}
 {% endblock %}

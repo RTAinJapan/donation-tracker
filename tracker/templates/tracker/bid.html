@@ -91,7 +91,7 @@
     {% endif %}
 
     {% if bid.chain %}
-      <h3>Stretch Goals</h3>
+      <h3>{% trans "Stretch Goals" %}</h3>
       {% include 'tracker/partials/chaintable.html' with bid=bid  only %}
     {% endif %}
 
@@ -126,7 +126,7 @@
             {% empty %}
                 <tr class="small">
                     <td colspan="3">
-                        No bids for this option yet!
+                        {% trans "No bids for this option yet!" %}
                     </td>
                 </tr>
             {% endfor %}

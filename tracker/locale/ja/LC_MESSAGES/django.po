@@ -3,467 +3,796 @@
 # This file is distributed under the GPLv2
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
-#, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: donation-tracker\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2012-12-09 05:34-0700\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"Language: \n"
+"POT-Creation-Date: 2026-12-20 02:06-0700\n"
+"PO-Revision-Date: 2026-12-20 18:00+0900\n"
+"Last-Translator: RTAinJapan\n"
+"Language-Team: RTAinJapan\n"
+"Language: ja\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 
-#: forms.py:15
+#: admin/forms.py:42
+msgid "Entered data would cause previous run to end after current run started"
+msgstr "この入力だと、前の RTA が終わる前にこの RTA が始まってしまいます"
+
+#: admin/forms.py:45
+msgid ""
+"Entered data does not leave enough drift time, please inform an admin and/or "
+"adjust the next anchor first"
+msgstr "この入力だと調整時間が足りません。管理者に連絡するか、先に次の固定開始時刻を調整してください"
+
+#: api/filters.py:154
+msgid "Cannot search for state while using the feed endpoint."
+msgstr "feed エンドポイントでは state で検索できません。"
+
+#: api/filters.py:245
+#, python-format
+msgid "Cannot search for %s while using the tree endpoint."
+msgstr "tree エンドポイントでは %s で検索できません。"
+
+#: api/messages.py:5
+msgid "That resource does not exist or you do not have permission to view it."
+msgstr "対象が存在しないか、閲覧する権限がありません。"
+
+#: api/messages.py:8
+msgid "That endpoint does not support `q` searches."
+msgstr "このエンドポイントは `q` での検索に対応していません。"
+
+#: api/messages.py:10
+msgid "At least one search parameter was malformed."
+msgstr "検索パラメーターの形式が正しくありません。"
+
+#: api/messages.py:11
+#, python-format
+msgid "`%s` parameter was malformed."
+msgstr "`%s` パラメーターの形式が正しくありません。"
+
+#: api/messages.py:13
+msgid "You are not allowed to perform that search."
+msgstr "その検索を行う権限がありません。"
+
+#: api/messages.py:15
+msgid "You are not allowed to query that field."
+msgstr "その項目で検索する権限がありません。"
+
+#: api/messages.py:17
+#, python-format
+msgid "`%s` is not a valid feed."
+msgstr "`%s` は有効な feed ではありません。"
+
+#: api/messages.py:21
+msgid "You do not have permission to set that value on that field."
+msgstr "その項目にその値を設定する権限がありません。"
+
+#: api/messages.py:24
+msgid "Event is archived."
+msgstr "イベントはアーカイブ済みです。"
+
+#: api/messages.py:27
+msgid "Event is in draft mode and you do not have view permissions."
+msgstr "イベントは下書き状態で、閲覧する権限がありません。"
+
+#: api/messages.py:30
+msgid "You do not have permission to view that feed."
+msgstr "その feed を閲覧する権限がありません。"
+
+#: api/messages.py:32
+msgid "You do not have permission to view that object."
+msgstr "その項目を閲覧する権限がありません。"
+
+#: api/messages.py:34
+msgid "Event is read-only after create for that model."
+msgstr "この種類の項目は、作成後にイベントを変更できません。"
+
+#: api/messages.py:36
+#, python-brace-format
+msgid "Could not find a related object with the primary key `{pk}`."
+msgstr "主キー `{pk}` の関連項目が見つかりません。"
+
+#: api/messages.py:39
+#, python-brace-format
+msgid "Could not find a related object with the natural key `{natural_key}`."
+msgstr "ナチュラルキー `{natural_key}` の関連項目が見つかりません。"
+
+#: api/messages.py:43
+#, python-brace-format
+msgid ""
+"Natural key was the incorrect length, expected {expected}, got {actual}."
+msgstr "ナチュラルキーの長さが正しくありません（{expected} 個のはずが {actual} 個でした）。"
+
+#: api/messages.py:46
+msgid "Could not parse that input as a valid relational key."
+msgstr "入力を関連項目のキーとして解釈できませんでした。"
+
+#: api/messages.py:48
+msgid "That model creation cannot be nested from this endpoint."
+msgstr "このエンドポイントからは、その項目を入れ子で作成できません。"
+
+#: api/messages.py:51
+msgid ""
+"Nested models are only writeable on creation, use the endpoint for that "
+"specific model instead."
+msgstr "入れ子の項目は作成時のみ書き込めます。その項目専用のエンドポイントを使ってください。"
+
+#: api/messages.py:54
+msgid "`event` and `order` fields are implicit if specifying `anchor`."
+msgstr "`anchor` を指定する場合、`event` と `order` は自動で決まります。"
+
+#: api/messages.py:56
+msgid "Specified anchor is not ordered."
+msgstr "指定した anchor は順番が決まっていません。"
+
+#: api/messages.py:62
+msgid "Provided timestamp could not be parsed."
+msgstr "日時を解釈できませんでした。"
+
+#: api/messages.py:64
+msgid "Bid state must be pending"
+msgstr "寄付額投票の状態が「承認待ち」である必要があります"
+
+#: api/messages.py:66
+msgid "Requested change is a no-op."
+msgstr "変更内容がありません。"
+
+#: api/messages.py:68
+msgid "Objects must belong to the same event."
+msgstr "同じイベントの項目である必要があります。"
+
+#: api/messages.py:70
+msgid "Requested operation requires referenced run to be ordered."
+msgstr "この操作には、対象の RTA の順番が決まっている必要があります。"
+
+#: api/messages.py:72
+msgid "Cannot move an anchored run"
+msgstr "開始時刻が固定された RTA は移動できません"
+
+#: api/messages.py:74
+msgid "Cannot move a run directly before an anchored run"
+msgstr "開始時刻が固定された RTA の直前には移動できません"
+
+#: api/messages.py:76
+msgid "Order must be a positive integer, null, or the string `last`."
+msgstr "順番は正の整数、null、または `last` にしてください。"
+
+#: api/serializers.py:728
+msgid "Parent does not exist."
+msgstr "親が存在しません。"
+
+#: api/serializers.py:730
+msgid "Can only set parent on new bids."
+msgstr "親を設定できるのは新しい寄付額投票だけです。"
+
+#: api/views/bids.py:100
+msgid "You are not authorized to create new top level bids"
+msgstr "最上位の寄付額投票を作成する権限がありません"
+
+#: forms.py:59
 msgid "Usernames can only contain letters, numbers, and the underscore"
-msgstr ""
+msgstr "ユーザー名に使えるのは英数字とアンダースコアだけです"
 
-#: forms.py:17
+#: forms.py:63
 msgid "Username may not start with 'openiduser'"
-msgstr ""
+msgstr "ユーザー名を 'openiduser' で始めることはできません"
 
-#: forms.py:19
+#: forms.py:66
 msgid "Username already in use"
-msgstr ""
+msgstr "このユーザー名は使われています"
 
-#: logutil.py:11
+#: logutil.py:10
 #, python-format
 msgid "Changed %s."
-msgstr ""
+msgstr "%s を変更しました。"
 
-#: logutil.py:11
+#: logutil.py:10
 msgid "and"
-msgstr ""
+msgstr "と"
 
-#: templates/base.html:24
+#: models/bid.py:297
+msgid "Cannot set option_max_length without allowuseroptions"
+msgstr "allowuseroptions なしで option_max_length は設定できません"
+
+#: models/bid.py:308
 #, python-format
-msgid "Running on Django %(djangoversion)s with Python %(pythonversion)s"
-msgstr ""
+msgid ""
+"Cannot set option_max_length to %(length)d, child name `%(name)s` is too long"
+msgstr "option_max_length を %(length)d にできません。選択肢 `%(name)s` が長すぎます"
 
-#: templates/base.html:24
-msgid "Python code by UraniumAnchor"
-msgstr ""
+#: models/bid.py:326
+#, python-format
+msgid "Name is longer than %(limit)s characters"
+msgstr "名前が %(limit)s 文字を超えています"
 
-#: templates/base.html:24
-msgid "Translated By"
+#: models/bid.py:334
+msgid "Chained parents cannot have more than one child"
+msgstr "連続目標の親に子は 1 つまでです"
+
+#: models/bid.py:340
+msgid "Cannot set that parent, parent is a non-chained target"
+msgstr "その親は設定できません。親が連続目標ではない目標です"
+
+#: models/bid.py:345
+msgid "Cannot set a goal in a non-chained child bid"
+msgstr "連続目標ではない子に目標額は設定できません"
+
+#: models/bid.py:349
+msgid "Cannot set close time on a child bid"
+msgstr "子に締め切り時刻は設定できません"
+
+#: models/bid.py:353
+msgid "Accepted Number only applies to top-level bids"
+msgstr "採用数は最上位の寄付額投票にのみ設定できます"
+
+#: models/bid.py:360
+msgid "Dependent bids must be on the same event"
+msgstr "依存する寄付額投票は同じイベントである必要があります"
+
+#: models/bid.py:366
+msgid "Bids without a parent or speedrun must have their event set"
+msgstr "親も RTA も無い寄付額投票にはイベントを設定してください"
+
+#: models/bid.py:373
+msgid "Chained bids must have a goal set"
+msgstr "連続目標には目標額を設定してください"
+
+#: models/bid.py:378
+msgid "Goal should be a positive value"
+msgstr "目標額は正の値にしてください"
+
+#: models/bid.py:386
+#, python-format
+msgid ""
+"State `%(state)s` can only be set on targets with parents that allow user "
+"options"
+msgstr "状態 `%(state)s` は、ユーザーの選択肢提案を許可した親を持つ目標にのみ設定できます"
+
+#: models/bid.py:396
+msgid "Chained children cannot be a target"
+msgstr "連続目標の子は目標にできません"
+
+#: models/bid.py:400 models/bid.py:404
+msgid "Targets cannot have children"
+msgstr "目標は子を持てません"
+
+#: models/bid.py:410
+msgid "Target cannot allow user options, since it cannot have children"
+msgstr "目標は子を持てないため、ユーザーの選択肢提案を許可できません"
+
+#: models/bid.py:417
+msgid "The top of a chain must be a target."
+msgstr "連続目標の先頭は目標である必要があります。"
+
+#: models/bid.py:428
+msgid "Bid has pending/denied children, cannot remove allowing user options"
+msgstr "承認待ち・却下の選択肢があるため、選択肢提案の許可を外せません"
+
+#: models/bid.py:446
+msgid "Cannot have a bid under the same event/run/parent with the same name"
+msgstr "同じイベント・RTA・親の下に同じ名前の寄付額投票は作れません"
+
+#: models/bid.py:454
+msgid "Repeat should be a positive value"
+msgstr "繰り返し額は正の値にしてください"
+
+#: models/bid.py:458
+msgid "Cannot set repeat on non-targets"
+msgstr "目標以外に繰り返しは設定できません"
+
+#: models/bid.py:462
+msgid "Cannot set repeat on child bids"
+msgstr "子に繰り返しは設定できません"
+
+#: models/bid.py:466
+msgid "Cannot set repeat on parent bids"
+msgstr "親に繰り返しは設定できません"
+
+#: models/bid.py:470
+msgid "Cannot set repeat on chained bids"
+msgstr "連続目標に繰り返しは設定できません"
+
+#: models/bid.py:474
+msgid "Cannot set repeat with no goal"
+msgstr "目標額が無いと繰り返しは設定できません"
+
+#: models/bid.py:478
+msgid "Goal must be a multiple of repeat"
+msgstr "目標額は繰り返し額の倍数にしてください"
+
+#: templates/admin/tracker/generic_form.html:11 templates/base.html:61
+#: templates/base.html:81
+msgid "Home"
+msgstr "ホーム"
+
+#: templates/admin/tracker/view_full_schedule.html:5
+#: templates/admin/tracker/view_full_schedule.html:12
+msgid "Full Schedule"
+msgstr "スケジュール"
+
+#: templates/admin/tracker/view_full_schedule.html:20
+#: templates/tracker/bid.html:103 templates/tracker/bidindex.html:28
+#: templates/tracker/donation.html:50 templates/tracker/donationindex.html:26
+#: templates/tracker/milestoneindex.html:22
+#: templates/tracker/partials/chaintable.html:8
+#: templates/tracker/partials/optionstable.html:8
+#: templates/tracker/prizeindex.html:29 templates/tracker/run.html:80
+#: templates/tracker/runindex.html:24
+msgid "Name"
+msgstr "名前"
+
+#: templates/admin/tracker/view_full_schedule.html:23
+#: templates/tracker/run.html:35 templates/tracker/runindex.html:27
+msgid "Runners"
+msgstr "プレイヤー名"
+
+#: templates/admin/tracker/view_full_schedule.html:26
+#: templates/tracker/run.html:48 templates/tracker/runindex.html:30
+msgid "Hosts"
+msgstr "司会"
+
+#: templates/admin/tracker/view_full_schedule.html:29
+#: templates/tracker/run.html:61 templates/tracker/runindex.html:33
+msgid "Commentators"
+msgstr "解説"
+
+#: templates/admin/tracker/view_full_schedule.html:32
+#: templates/tracker/bid.html:69 templates/tracker/bidindex.html:34
+#: templates/tracker/milestoneindex.html:28
+#: templates/tracker/partials/chaintable.html:11
+#: templates/tracker/partials/optionstable.html:18
+#: templates/tracker/prize.html:75 templates/tracker/run.html:21
+#: templates/tracker/run.html:83 templates/tracker/runindex.html:36
+msgid "Description"
+msgstr "説明"
+
+#: templates/admin/tracker/view_full_schedule.html:35
+#: templates/tracker/run.html:14 templates/tracker/runindex.html:39
+msgid "Start Time"
+msgstr "開始時刻"
+
+#: templates/admin/tracker/view_full_schedule.html:38
+#: templates/tracker/run.html:15 templates/tracker/runindex.html:42
+msgid "Run Time"
+msgstr "予定時間"
+
+#: templates/admin/tracker/view_full_schedule.html:41
+msgid "Setup Time"
+msgstr "セットアップ時間"
+
+#: templates/admin/tracker/view_full_schedule.html:44
+#: templates/tracker/runindex.html:45
+msgid "Bid Wars"
+msgstr "寄付額投票"
+
+#: templates/admin/tracker/view_full_schedule.html:47
+msgid "Onsite"
+msgstr "参加形式"
+
+#: templates/admin/tracker/view_full_schedule.html:79
+#: templates/tracker/runindex.html:74
+msgid "Yes"
+msgstr "あり"
+
+#: templates/admin/tracker/view_full_schedule.html:79
+#: templates/tracker/runindex.html:74
+msgid "No"
+msgstr "なし"
+
+#: templates/base.html:62 templates/base.html:71 templates/base.html:82
+msgid "Runs"
+msgstr "RTA"
+
+#: templates/base.html:64 templates/base.html:73 templates/base.html:84
+msgid "Prizes"
+msgstr "賞品"
+
+#: templates/base.html:66 templates/base.html:75 templates/base.html:86
+#: templates/tracker/run.html:74
+msgid "Bids"
+msgstr "寄付額投票"
+
+#: templates/base.html:67 templates/base.html:76 templates/base.html:87
+msgid "Milestones"
+msgstr "マイルストーン"
+
+#: templates/base.html:69 templates/base.html:78 templates/base.html:89
+msgid "Donations"
+msgstr "寄付"
+
+#: templates/base.html:95 templates/tracker/eventlist.html:19
+msgid "All Events"
+msgstr "全てのイベント"
+
+#: templates/base.html:104 templates/tracker/user_index.html:5
+msgid "Self Service"
+msgstr "セルフサービス"
+
+#: templates/base.html:105
+msgid "Log Out"
+msgstr "ログアウト"
+
+#: templates/base.html:122
+msgid ""
+"\n"
+"        Running on Django with Python\n"
+"      "
 msgstr ""
+"\n"
+"        Django と Python で動作しています\n"
+"      "
+
+#: templates/base.html:126
+msgid "Contributors"
+msgstr "開発者"
 
 #: templates/tracker/badobject.html:4
-msgid "Object Does Not Exist"
-msgstr ""
+msgid "Object cannot be retrieved"
+msgstr "表示できません"
 
-#: templates/tracker/badobject.html:9
-msgid "Selected Object Does Not Exist In Database"
-msgstr ""
+#: templates/tracker/badobject.html:8
+msgid ""
+"Requested object either does not exist or you do not have permission to view "
+"it"
+msgstr "ページが存在しないか、閲覧する権限がありません"
 
-#: templates/tracker/challenge.html:6
-msgid "Challenge Detail"
-msgstr ""
+#: templates/tracker/bid.html:6
+msgid "Bid Detail"
+msgstr "寄付額投票の詳細"
 
-#: templates/tracker/challenge.html:11
-#: templates/tracker/challengeindex.html:30
-#: templates/tracker/choiceindex.html:30
-msgid "Game"
-msgstr ""
-
-#: templates/tracker/challenge.html:15
-#: templates/tracker/challengeindex.html:33
-msgid "Challenge"
-msgstr ""
-
-#: templates/tracker/challenge.html:19
-#: templates/tracker/challengeindex.html:18 templates/tracker/choice.html:19
-#: templates/tracker/choiceindex.html:18
-#: templates/tracker/choiceoption.html:23
-#: templates/tracker/donationindex.html:15
-#: templates/tracker/donorindex.html:32
-msgid "Total"
-msgstr ""
-
-#: templates/tracker/challenge.html:28 templates/tracker/choice.html:28
-#: templates/tracker/prize.html:64 templates/tracker/run.html:19
-#: templates/tracker/runindex.html:27
-msgid "Description"
-msgstr ""
-
-#: templates/tracker/challenge.html:40 templates/tracker/choice.html:72
-#: templates/tracker/choiceoption.html:30 templates/tracker/donation.html:11
-#: templates/tracker/donation.html.py:51
-#: templates/tracker/donationindex.html:26 templates/tracker/donor.html:11
-#: templates/tracker/donorindex.html:21 templates/tracker/prizeindex.html:21
-#: templates/tracker/run.html:36 templates/tracker/run.html.py:67
-#: templates/tracker/runindex.html:21
-msgid "Name"
-msgstr ""
-
-#: templates/tracker/challenge.html:44 templates/tracker/choice.html:76
-#: templates/tracker/choiceoption.html:34
-#: templates/tracker/donationindex.html:30 templates/tracker/donor.html:16
-#: templates/tracker/donorindex.html:25
-msgid "Email"
-msgstr ""
-
-#: templates/tracker/challenge.html:48 templates/tracker/choice.html:80
-#: templates/tracker/choiceoption.html:38 templates/tracker/donation.html:15
-#: templates/tracker/donationindex.html:34 templates/tracker/donor.html:38
-msgid "Time Received"
-msgstr ""
-
-#: templates/tracker/challenge.html:51
-#: templates/tracker/challengeindex.html:39 templates/tracker/choice.html:44
-#: templates/tracker/choice.html.py:55 templates/tracker/choice.html:83
-#: templates/tracker/choiceindex.html:39
-#: templates/tracker/choiceoption.html:41 templates/tracker/donation.html:19
-#: templates/tracker/donation.html.py:57 templates/tracker/donation.html:94
-#: templates/tracker/donationindex.html:37 templates/tracker/donor.html:41
-#: templates/tracker/run.html:42 templates/tracker/run.html.py:73
-msgid "Amount"
-msgstr ""
-
-#: templates/tracker/challenge.html:89
-msgid "Back to Challenge Index"
-msgstr ""
-
-#: templates/tracker/challengeindex.html:6
-#: templates/tracker/challengeindex.html:15
-msgid "Challenge Index"
-msgstr ""
-
-#: templates/tracker/challengeindex.html:11
-#: templates/tracker/challengeindex.html:26
-#: templates/tracker/choiceindex.html:11 templates/tracker/choiceindex.html:26
-#: templates/tracker/donationindex.html:11
-#: templates/tracker/donorindex.html:11 templates/tracker/index.html:17
-#: templates/tracker/prizeindex.html:11 templates/tracker/runindex.html:11
-msgid "Event"
-msgstr ""
-
-#: templates/tracker/challengeindex.html:36 templates/tracker/donation.html:54
-#: templates/tracker/run.html:39
-msgid "Goal"
-msgstr ""
-
-#: templates/tracker/choice.html:6
-msgid "Choice Detail"
-msgstr ""
-
-#: templates/tracker/choice.html:11 templates/tracker/choiceoption.html:11
-#: templates/tracker/donation.html:48 templates/tracker/donation.html.py:85
-#: templates/tracker/run.html:11
+#: templates/tracker/bid.html:17 templates/tracker/bidindex.html:31
+#: templates/tracker/donation.html:47
+#: templates/tracker/partials/optionstable.html:13
 msgid "Run"
-msgstr ""
+msgstr "RTA"
 
-#: templates/tracker/choice.html:15 templates/tracker/choiceindex.html:33
-#: templates/tracker/choiceoption.html:15 templates/tracker/donation.html:88
-msgid "Choice"
-msgstr ""
+#: templates/tracker/bid.html:20 templates/tracker/donationindex.html:30
+#: templates/tracker/milestoneindex.html:25
+msgid "Event"
+msgstr "イベント"
 
-#: templates/tracker/choice.html:41 templates/tracker/choice.html.py:52
-#: templates/tracker/choiceindex.html:36
-#: templates/tracker/choiceoption.html:19 templates/tracker/donation.html:91
-#: templates/tracker/run.html:70
-msgid "Option"
-msgstr ""
+#: templates/tracker/bid.html:25 templates/tracker/bidindex.html:16
+#: templates/tracker/donorindex.html:33
+msgid "Total"
+msgstr "合計額"
 
-#: templates/tracker/choice.html:121 templates/tracker/choiceoption.html:81
-msgid "Back to Choice Index"
-msgstr ""
+#: templates/tracker/bid.html:29 templates/tracker/bidindex.html:40
+#: templates/tracker/run.html:89
+msgid "Goal"
+msgstr "目標"
 
-#: templates/tracker/choiceindex.html:6 templates/tracker/choiceindex.html:15
-msgid "Choice Index"
-msgstr ""
+#: templates/tracker/bid.html:34
+msgid "Stretch Goal"
+msgstr "ストレッチゴール"
 
-#: templates/tracker/choiceindex.html:62
-msgid "No Options Yet"
-msgstr ""
+#: templates/tracker/bid.html:46
+msgid "Owners"
+msgstr "主題"
 
-#: templates/tracker/choiceoption.html:6
-msgid "Choice Option Detail"
-msgstr ""
+#: templates/tracker/bid.html:94
+msgid "Stretch Goals"
+msgstr "ストレッチゴール"
 
-#: templates/tracker/comment.html:8
-msgid "Comment pending approval"
-msgstr ""
+#: templates/tracker/bid.html:106 templates/tracker/donation.html:14
+#: templates/tracker/donationindex.html:34 templates/tracker/donor.html:24
+msgid "Time Received"
+msgstr "受け取り時刻"
 
-#: templates/tracker/comment.html:10
-msgid "Comment rejected"
-msgstr ""
+#: templates/tracker/bid.html:109 templates/tracker/bidindex.html:37
+#: templates/tracker/donation.html:17 templates/tracker/donation.html:53
+#: templates/tracker/donationindex.html:37 templates/tracker/donor.html:27
+#: templates/tracker/milestoneindex.html:31
+#: templates/tracker/partials/chaintable.html:14
+#: templates/tracker/partials/optionstable.html:21
+#: templates/tracker/run.html:86
+msgid "Amount"
+msgstr "金額"
 
-#: templates/tracker/commentslink.html:4
-msgid "Hide Comments"
-msgstr ""
+#: templates/tracker/bid.html:129
+msgid "No bids for this option yet!"
+msgstr "この選択肢への投票はまだありません。"
 
-#: templates/tracker/commentslink.html:6
-msgid "Show Comments"
-msgstr ""
+#: templates/tracker/bid.html:142
+msgid "Back to Bid Index"
+msgstr "寄付額投票一覧へ戻る"
+
+#: templates/tracker/bidindex.html:5 templates/tracker/bidindex.html:13
+msgid "Bid Index"
+msgstr "寄付額投票一覧"
+
+#: templates/tracker/bidindex.html:17
+msgid "Choice Total"
+msgstr "寄付額投票合計額"
+
+#: templates/tracker/bidindex.html:18
+msgid "Challenge Total"
+msgstr "寄付額チャレンジ合計額"
+
+#: templates/tracker/contributor_prize.html:5
+msgid "Prize Info"
+msgstr "賞品の情報"
 
 #: templates/tracker/donation.html:6
 msgid "Donation Detail"
-msgstr ""
+msgstr "寄付の詳細"
 
-#: templates/tracker/donation.html:28 templates/tracker/donationindex.html:45
-#: templates/tracker/donor.html:44
+#: templates/tracker/donation.html:25 templates/tracker/donationindex.html:40
+#: templates/tracker/donor.html:30
 msgid "Comment"
-msgstr ""
+msgstr "コメント"
 
-#: templates/tracker/donation.html:43
-msgid "Challenge Bids"
-msgstr ""
+#: templates/tracker/donation.html:41
+msgid "Donation Bids"
+msgstr "寄付額投票への寄付"
 
-#: templates/tracker/donation.html:80
-msgid "Choice Bids"
-msgstr ""
-
-#: templates/tracker/donation.html:115
-msgid "Donation Source"
-msgstr ""
-
-#: templates/tracker/donation.html:116
+#: templates/tracker/donation.html:81
 msgid "Back to Donation Index"
-msgstr ""
+msgstr "寄付一覧へ戻る"
 
-#: templates/tracker/donationindex.html:6
-#: templates/tracker/donationindex.html:15
+#: templates/tracker/donationindex.html:7
+#: templates/tracker/donationindex.html:17
 msgid "Donation Index"
-msgstr ""
+msgstr "寄付一覧"
 
-#: templates/tracker/donationindex.html:19 templates/tracker/donor.html:31
-#: templates/tracker/index.html:25
-msgid "Max/Avg Donation"
-msgstr ""
-
-#: templates/tracker/donationindex.html:41
-msgid "Source"
-msgstr ""
-
-#: templates/tracker/donationindex.html:66 templates/tracker/donor.html:56
+#: templates/tracker/donationindex.html:66 templates/tracker/donor.html:43
 msgid "Yes,No"
-msgstr ""
+msgstr "はい,いいえ"
 
 #: templates/tracker/donor.html:6
 msgid "Donor Detail"
-msgstr ""
+msgstr "寄付者の詳細"
 
-#: templates/tracker/donor.html:22 templates/tracker/donorindex.html:29
-msgid "Alias"
-msgstr ""
-
-#: templates/tracker/donor.html:27
+#: templates/tracker/donor.html:14
 msgid "Total Donations"
-msgstr ""
+msgstr "寄付額合計"
 
-#: templates/tracker/donor.html:81
+#: templates/tracker/donor.html:16
+msgid "Max/Avg Donation"
+msgstr "寄付額の 最大/平均"
+
+#: templates/tracker/donor.html:69 templates/tracker/donor.html:75
 msgid "Back to Donor Index"
-msgstr ""
+msgstr "寄付者一覧へ戻る"
 
 #: templates/tracker/donorindex.html:6 templates/tracker/donorindex.html:15
 msgid "Donor Index"
-msgstr ""
+msgstr "寄付者一覧"
 
-#: templates/tracker/donorindex.html:35
+#: templates/tracker/donorindex.html:22
+msgid "Donor Max/Avg/Median"
+msgstr "寄付者ごとの 最大/平均/中央値"
+
+#: templates/tracker/donorindex.html:30
+msgid "Donor"
+msgstr "寄付者"
+
+#: templates/tracker/donorindex.html:33
+msgid "Count"
+msgstr "回数"
+
+#: templates/tracker/donorindex.html:36
 msgid "Max"
-msgstr ""
+msgstr "最大"
 
-#: templates/tracker/donorindex.html:35
+#: templates/tracker/donorindex.html:36
 msgid "Avg"
-msgstr ""
+msgstr "平均"
 
-#: templates/tracker/donorindex.html:35
+#: templates/tracker/donorindex.html:36
 msgid "Donation"
-msgstr ""
+msgstr "寄付"
 
 #: templates/tracker/eventlist.html:5 templates/tracker/eventlist.html:10
+#: templates/tracker/partials/event_links.html:14
 msgid "Event List"
-msgstr ""
-
-#: templates/tracker/eventlist.html:16
-msgid "All Events"
-msgstr ""
+msgstr "イベント一覧"
 
 #: templates/tracker/index.html:7
 msgid "Index"
-msgstr ""
+msgstr "一覧"
 
-#: templates/tracker/index.html:21
-msgid "Donation Total"
-msgstr ""
+#: templates/tracker/index.html:24
+#, python-format
+msgid ""
+"%(name)s is coming soon! Come back later to learn about all the runs, prizes,"
+" and more at %(name)s!"
+msgstr "%(name)s は準備中です。RTA のスケジュールなどは、公開までもうしばらくお待ちください。"
 
-#: templates/tracker/index.html:30
+#: templates/tracker/index.html:26 templates/tracker/index.html:35
 msgid "View Runs"
-msgstr ""
+msgstr "RTA 一覧"
 
-#: templates/tracker/index.html:31
+#: templates/tracker/index.html:28 templates/tracker/index.html:37
 msgid "View Prizes"
-msgstr ""
+msgstr "賞品一覧"
 
-#: templates/tracker/index.html:32
-msgid "View Challenges"
-msgstr ""
+#: templates/tracker/index.html:30 templates/tracker/index.html:39
+msgid "View Bids"
+msgstr "寄付額投票一覧"
 
-#: templates/tracker/index.html:33
-msgid "View Choices"
-msgstr ""
+#: templates/tracker/index.html:31 templates/tracker/index.html:40
+msgid "View Milestones"
+msgstr "マイルストーン一覧"
 
-#: templates/tracker/index.html:34
-msgid "View Donors"
-msgstr ""
-
-#: templates/tracker/index.html:35
+#: templates/tracker/index.html:33 templates/tracker/index.html:42
 msgid "View Donations"
-msgstr ""
+msgstr "寄付一覧"
 
-#: templates/tracker/index.html:36
+#: templates/tracker/index.html:44
 msgid "Select another Event"
-msgstr ""
+msgstr "その他のイベントを選択"
 
-#: templates/tracker/index.html:46
-msgid "Welcome"
-msgstr ""
+#: templates/tracker/index.html:47
+msgid "Donate"
+msgstr "寄付する"
 
-#: templates/tracker/index.html:46
-msgid "Logout"
-msgstr ""
+#: templates/tracker/milestoneindex.html:5
+#: templates/tracker/milestoneindex.html:13
+msgid "Milestone Index"
+msgstr "マイルストーン一覧"
 
-#: templates/tracker/language.html:8
+#: templates/tracker/partials/chaintable.html:17
+msgid "Step Goal"
+msgstr "段階目標"
+
+#: templates/tracker/partials/comment.html:8
+msgid "Comment pending approval"
+msgstr "承認待ちのコメント"
+
+#: templates/tracker/partials/comment.html:10
+msgid "Comment rejected"
+msgstr "拒否されたコメント"
+
+#: templates/tracker/partials/comment.html:12
+msgid "No Comment"
+msgstr "コメントなし"
+
+#: templates/tracker/partials/commentslink.html:4
+msgid "Hide Comments"
+msgstr "コメントを隠す"
+
+#: templates/tracker/partials/commentslink.html:6
+msgid "Show Comments"
+msgstr "コメントを表示"
+
+#: templates/tracker/partials/donor_address.html:10
+msgid "No address info"
+msgstr "住所の情報はありません"
+
+#: templates/tracker/partials/donor_link.html:7
+msgid "(Anonymous)"
+msgstr "(匿名)"
+
+#: templates/tracker/partials/language.html:10
 msgid "Choose Language"
-msgstr ""
+msgstr "言語を選択"
 
-#: templates/tracker/language.html:17
+#: templates/tracker/partials/language.html:19
 msgid "Set"
-msgstr ""
+msgstr "設定"
 
-#: templates/tracker/login.html:4
-msgid "Log In with a Google Account"
-msgstr ""
-
-#: templates/tracker/navfooter.html:4
+#: templates/tracker/partials/navfooter.html:9
 msgid "Back to Main Index"
-msgstr ""
+msgstr "トップへ戻る"
 
-#: templates/tracker/pagefooter.html:23
+#: templates/tracker/partials/option.html:12
+#, python-format
+msgid "%(steps)s step"
+msgid_plural "%(steps)s steps"
+msgstr[0] "%(steps)s 段階"
+
+#: templates/tracker/partials/option.html:21
+msgid "Show Options"
+msgstr "選択肢を表示"
+
+#: templates/tracker/partials/option.html:29
+msgid "Hide Options"
+msgstr "選択肢を隠す"
+
+#: templates/tracker/partials/optionstable.html:30
+msgid "No options yet!"
+msgstr "選択肢はまだありません。"
+
+#: templates/tracker/partials/pagefooter.html:13
 msgid "Page"
-msgstr ""
+msgstr "ページ"
 
-#: templates/tracker/pagefooter.html:30
+#: templates/tracker/partials/pagefooter.html:15
 msgid "of"
-msgstr ""
+msgstr "/"
 
-#: templates/tracker/pagefooter.html:33
+#: templates/tracker/partials/pagefooter.html:22
 msgid "Go"
-msgstr ""
+msgstr "移動"
 
-#: templates/tracker/prize.html:6
+#: templates/tracker/partials/totals.html:7
+msgid "Donation Total"
+msgstr "寄付合計額"
+
+#: templates/tracker/partials/totals.html:9
+msgid "Max/Avg/Median Donation"
+msgstr "寄付の 最大/平均/中央値"
+
+#: templates/tracker/paypal_cancel.html:6
+msgid "Cancelled"
+msgstr "キャンセルしました"
+
+#: templates/tracker/paypal_cancel.html:14
+msgid "The transaction has been cancelled.  No money had been transferred."
+msgstr "寄付はキャンセルされました。お金は送られていません。"
+
+#: templates/tracker/paypal_return.html:5
+msgid "Donation Complete"
+msgstr "寄付完了"
+
+#: templates/tracker/paypal_return.html:46
+msgid "Thank you for your contribution.  Enjoy the event!"
+msgstr "ご協力ありがとうございました。引き続きイベントをお楽しみください！"
+
+#: templates/tracker/paypal_return.html:52
+msgid "You will automatically be redirected when the donation is confirmed."
+msgstr "寄付が確認されると、自動で寄付の詳細ページに移動します。"
+
+#: templates/tracker/prize.html:5
 msgid "Prize Detail"
-msgstr ""
+msgstr "賞品の詳細"
 
-#: templates/tracker/prize.html:11
+#: templates/tracker/prize.html:17
 msgid "Prize"
-msgstr ""
+msgstr "賞品"
 
-#: templates/tracker/prize.html:15 templates/tracker/prizeindex.html:24
+#: templates/tracker/prize.html:21
 msgid "Minimum Bid"
-msgstr ""
+msgstr "最低寄付額"
 
-#: templates/tracker/prize.html:19 templates/tracker/prizeindex.html:30
+#: templates/tracker/prize.html:26 templates/tracker/prizeindex.html:41
 msgid "Image"
-msgstr ""
+msgstr "画像"
 
-#: templates/tracker/prize.html:22 templates/tracker/prizeindex.html:60
+#: templates/tracker/prize.html:28 templates/tracker/prizeindex.html:84
+#: templates/tracker/prizeindex.html:86
 msgid "Link"
-msgstr ""
+msgstr "リンク"
 
-#: templates/tracker/prize.html:24 templates/tracker/prize.html.py:39
-#: templates/tracker/prizeindex.html:60 templates/tracker/prizeindex.html:73
-msgid "None"
-msgstr ""
+#: templates/tracker/prize.html:36 templates/tracker/prizeindex.html:32
+msgid "Contributed By"
+msgstr "提供者"
 
-#: templates/tracker/prize.html:27 templates/tracker/prizeindex.html:33
-msgid "Winner"
-msgstr ""
-
-#: templates/tracker/prize.html:34 templates/tracker/prizeindex.html:68
-msgid "Unknown"
-msgstr ""
-
-#: templates/tracker/prize.html:46 templates/tracker/prizeindex.html:27
+#: templates/tracker/prize.html:50 templates/tracker/prizeindex.html:38
 msgid "Games"
-msgstr ""
+msgstr "ゲーム"
 
-#: templates/tracker/prize.html:74
+#: templates/tracker/prize.html:87
 msgid "Back to Prize Index"
-msgstr ""
+msgstr "賞品一覧へ戻る"
 
-#: templates/tracker/prizeindex.html:6 templates/tracker/prizeindex.html:15
+#: templates/tracker/prize_winner.html:5
+msgid "Won Prize"
+msgstr "当選した賞品"
+
+#: templates/tracker/prizeindex.html:5 templates/tracker/prizeindex.html:13
 msgid "Prize Index"
-msgstr ""
+msgstr "賞品一覧"
+
+#: templates/tracker/prizeindex.html:35
+msgid "Entry Threshold"
+msgstr "応募に必要な寄付額"
+
+#: templates/tracker/prizeindex.html:88
+msgid "None"
+msgstr "なし"
 
 #: templates/tracker/run.html:6
 msgid "Run Detail"
-msgstr ""
+msgstr "RTA の詳細"
 
-#: templates/tracker/run.html:31
-msgid "Challenges"
-msgstr ""
-
-#: templates/tracker/run.html:62
-msgid "Choices"
-msgstr ""
-
-#: templates/tracker/run.html:94
+#: templates/tracker/run.html:98
 msgid "Back to Run Index"
-msgstr ""
+msgstr "RTA一覧へ戻る"
 
-#: templates/tracker/runindex.html:6 templates/tracker/runindex.html.py:15
+#: templates/tracker/runindex.html:6 templates/tracker/runindex.html:13
 msgid "Run Index"
-msgstr ""
-
-#: templates/tracker/runindex.html:24
-msgid "Players"
-msgstr ""
-
-#: templates/tracker/runindex.html:30
-msgid "Start Time"
-msgstr ""
-
-#: templates/tracker/runindex.html:33
-msgid "End Time"
-msgstr ""
-
-#: templates/tracker/runindex.html:36
-msgid "Bid Wars"
-msgstr ""
-
-#: templates/tracker/runindex.html:39
-msgid "Donation Challenges"
-msgstr ""
-
-#: templates/tracker/runindex.html:61 templates/tracker/runindex.html.py:64
-msgid "Yes"
-msgstr ""
-
-#: templates/tracker/runindex.html:61 templates/tracker/runindex.html.py:64
-msgid "No"
-msgstr ""
-
-#: templates/tracker/username.html:5
-msgid "Pick a Username"
-msgstr ""
-
-#: templates/tracker/username.html:10
-msgid "Pick A Username For This Account"
-msgstr ""
-
-#: templates/tracker/username.html:14
-msgid "Please correct errors below"
-msgstr ""
-
-#: templates/tracker/username.html:28
-msgid "Username"
-msgstr ""
-
-#: templates/tracker/username.html:30
-msgid "Submit"
-msgstr ""
+msgstr "RTA一覧"
