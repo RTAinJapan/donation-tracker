@@ -419,19 +419,18 @@ msgstr "セルフサービス"
 msgid "Log Out"
 msgstr "ログアウト"
 
+# fork: フッターは英語のまま（訳さない）
 #: templates/base.html:122
 msgid ""
 "\n"
 "        Running on Django with Python\n"
 "      "
 msgstr ""
-"\n"
-"        Django と Python で動作しています\n"
-"      "
 
+# fork: フッターは英語のまま（訳さない）
 #: templates/base.html:126
 msgid "Contributors"
-msgstr "開発者"
+msgstr ""
 
 #: templates/tracker/badobject.html:4
 msgid "Object cannot be retrieved"
