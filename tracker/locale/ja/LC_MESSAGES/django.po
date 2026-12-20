@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: donation-tracker\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 02:06-0700\n"
+"POT-Creation-Date: 2026-12-20 03:01-0700\n"
 "PO-Revision-Date: 2026-12-20 18:00+0900\n"
 "Last-Translator: RTAinJapan\n"
 "Language-Team: RTAinJapan\n"
@@ -403,7 +403,11 @@ msgstr "マイルストーン"
 msgid "Donations"
 msgstr "寄付"
 
-#: templates/base.html:95 templates/tracker/eventlist.html:19
+#: templates/base.html:93
+msgid "Events"
+msgstr "イベント"
+
+#: templates/base.html:95 templates/tracker/eventlist.html:19 viewutil.py:32
 msgid "All Events"
 msgstr "全てのイベント"
 

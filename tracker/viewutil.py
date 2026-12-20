@@ -3,6 +3,7 @@ import re
 from functools import reduce
 
 from django.db.models import Q
+from django.utils.translation import gettext
 from django.http import Http404
 from django.urls import reverse
 
@@ -28,7 +29,7 @@ def get_event(event):
                 return Event.objects.get(short=event)
         except Event.DoesNotExist:
             raise Http404
-    e = Event(name='All Events', allow_donations=False)
+    e = Event(name=gettext('All Events'), allow_donations=False)
     return e
 
 
