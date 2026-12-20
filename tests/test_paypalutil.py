@@ -1,5 +1,7 @@
+from decimal import Decimal
 from unittest import mock
 
+from paypal.standard.ipn.forms import PayPalIPNForm
 from paypal.standard.ipn.models import PayPalIPN
 
 from tests import util
@@ -83,7 +85,9 @@ class TestIPNProcessing(APITestCase):
         self.donation.requestedalias = 'Famous'
         self.donation.save()
 
-        with self.assertTrackerLogs(1):
+        # fork: upstream では、保存直後の IPN（mc_gross がまだ "10" の形）で署名を確かめて
+        # 「Invalid or expired signature」が 1 件記録されていた。金額の書き方を揃えたので出なくなった
+        with self.assertTrackerLogs(0):
             self.assertDonation(
                 task,
                 'doe@example.com',
@@ -101,6 +105,32 @@ class TestIPNProcessing(APITestCase):
             self.assertDonor(
                 alias='Famous',
             )
+
+    def test_jpy_gross_without_decimals(self, task):
+        # fork: JPY は小数を持たないので、PayPal は mc_gross を "1000" のように送ってくる。
+        # django-paypal の IPN ビューは、フォームで読んだ値（Decimal('1000')）のまま
+        # シグナルを送るので、署名の salt（"1000.00"）と書き方が違っても一致させる
+        self.donation.amount = Decimal('1000.00')
+        self.donation.save()
+        form = PayPalIPNForm(
+            {
+                'mc_gross': '1000',
+                'mc_fee': '0',
+                'mc_currency': 'JPY',
+                'custom': self.donation.paypal_signature,
+                'payment_status': 'Completed',
+                'payer_email': 'doe@example.com',
+                'receiver_email': self.event.paypalemail,
+                'business': self.event.paypalemail,
+                'txn_id': 'jpy-txn',
+                'residence_country': 'JP',
+                'payment_date': '01:00:00 Jan 01, 2026 PST',
+            }
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        ipn = form.save(commit=False)
+        ipn.save()
+        self.assertEqual(self.donation, paypalutil.get_ipn_donation(ipn))
 
     def test_existing_donor(self, task):
         donor = models.Donor.objects.create(
@@ -158,7 +188,8 @@ class TestIPNProcessing(APITestCase):
             )
 
     def test_flagged(self, task):
-        with self.assertTrackerLogs(2, 'paypal'):
+        # fork: 署名の誤検出（test_first_time_donor を参照）の 1 件がなくなった
+        with self.assertTrackerLogs(1, 'paypal'):
             self.assertDonation(
                 task, 'doe@example.com', dict(flag=True), transactionstate='FLAGGED'
             )

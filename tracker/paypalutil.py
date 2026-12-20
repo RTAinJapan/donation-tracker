@@ -157,8 +157,11 @@ def get_ipn_donation(
     if parts[0] == prefix and len(parts) == 3:
         try:
             # salting with the amount also ensures that the form was not tampered with in that manner
+            # fork: 署名の salt は小数2桁（"1000.00"）。JPY では PayPal が "1000" と
+            # 小数なしで送ってくるので、同じ書き方に揃えてから比べる
             obj = Signer(
-                salt=str(_get_gross(ipn)), fallback_keys=fallback_keys
+                salt=str(Decimal(_get_gross(ipn)).quantize(Decimal('0.00'))),
+                fallback_keys=fallback_keys,
             ).unsign_object(parts[2])
             if not isinstance(obj, dict) or str(obj.get('id', None)) != parts[1]:
                 raise BadSignature
