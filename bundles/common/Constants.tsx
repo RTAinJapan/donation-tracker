@@ -9,7 +9,6 @@ export const DefaultConstants = {
   STATIC_URL: '/static/',
   PAGINATION_LIMIT: 0,
   PAYPAL_MAXIMUM_AMOUNT: 0,
-  DONATION_EMAIL_OPTIN: true, // fork
   ROOT_PATH: '',
 };
 
