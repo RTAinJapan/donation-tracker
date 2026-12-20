@@ -24,8 +24,12 @@ def paypal_cancel(request):
 
 
 @csrf_exempt
-def paypal_return(request):
-    return views_common.tracker_response(request, 'tracker/paypal_return.html')
+def paypal_return(request, event=None):
+    # fork: イベントが分かれば、そのイベントの寄付完了ページの文章を出す
+    context = {}
+    if event is not None:
+        context['event'] = models.Event.objects.filter(pk=event).first()
+    return views_common.tracker_response(request, 'tracker/paypal_return.html', context)
 
 
 @csrf_exempt

@@ -1,10 +1,13 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% load static %}
 
-{% block title %}{{ event.name }} &mdash; Donation Complete{% endblock %}
+{% block title %}{% if event %}{{ event.name }} &mdash; {% endif %}{% trans "Donation Complete" %}{% endblock %}
 
 {% block head %}
     <link rel="stylesheet" type="text/css" href="{% static 'queueindex.css' %}" />
+    {# fork: お知らせがあるときは、読んでもらえるよう寄付の詳細ページへ自動で移動しない #}
+    {% if not event.donation_complete_notice %}
     <script type="application/javascript">
       document.addEventListener('DOMContentLoaded', () => {
         const params = new URLSearchParams(window.location.search);
@@ -33,14 +36,20 @@
         }
       });
     </script>
+    {% endif %}
 {% endblock %}
 
 {% block nav %}
 {% endblock %}
 
 {% block content %}
-  <p>Thank you for your contribution.  Enjoy the event!</p>
+  <p>{% trans "Thank you for your contribution.  Enjoy the event!" %}</p>
 
-  <p>You will automatically be redirected when the donation is confirmed.</p>
+  {% if event.donation_complete_notice %}
+    {# fork #}
+    <div class="text-center">{{ event.donation_complete_notice|urlize|linebreaks }}</div>
+  {% else %}
+  <p>{% trans "You will automatically be redirected when the donation is confirmed." %}</p>
+  {% endif %}
 {% endblock %}
 {% block credits %}{% endblock %}

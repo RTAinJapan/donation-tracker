@@ -409,7 +409,10 @@ class DonateViewSet(GenericViewSet):
                 'image_url': donation.event.paypalimgurl,
                 'item_name': donation.event.receivername,
                 'notify_url': request.build_absolute_uri(reverse('tracker:paypal-ipn')),
-                'return': request.build_absolute_uri(reverse('tracker:paypal_return')),
+                # fork: イベントごとの寄付完了ページに戻す
+                'return': request.build_absolute_uri(
+                    reverse('tracker:paypal_return_event', args=(donation.event_id,))
+                ),
                 'cancel_return': request.build_absolute_uri(
                     reverse('tracker:paypal_cancel')
                 ),

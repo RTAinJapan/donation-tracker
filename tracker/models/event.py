@@ -130,6 +130,13 @@ class Event(models.Model):
     receivernotice = models.TextField(
         max_length=1024, blank=True, verbose_name='Receiver Notice Message'
     )
+    # fork: 寄付完了ページ（PayPal から戻ったページ）に出す文章。領収書の依頼フォームなど
+    donation_complete_notice = models.TextField(
+        max_length=1024,
+        blank=True,
+        verbose_name='Donation Complete Notice',
+        help_text='寄付完了ページに表示する文章。URL は自動でリンクになります',
+    )
     receiver_solicitation_text = models.CharField(
         max_length=128,
         blank=True,
@@ -825,10 +832,14 @@ class Talent(models.Model):
     )
     stream = models.URLField(max_length=128, blank=True)
     twitter = models.SlugField(max_length=15, blank=True)
-    youtube = models.CharField(max_length=30, blank=True)  # fork: handles like '@foo-bar'
+    youtube = models.CharField(
+        max_length=30, blank=True
+    )  # fork: handles like '@foo-bar'
     # fork: RTAinJapan socials
     twitch = models.SlugField(max_length=25, blank=True)
-    nico = models.SlugField(max_length=12, blank=True, verbose_name='ニコニココミュニティID（co有）')
+    nico = models.SlugField(
+        max_length=12, blank=True, verbose_name='ニコニココミュニティID（co有）'
+    )
     platform = models.CharField(
         max_length=20,
         default='TWITCH',

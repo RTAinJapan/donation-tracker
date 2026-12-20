@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.contrib.auth.models import Permission
 from django.core.signing import Signer
+from django.urls import reverse
 
 from tests import randgen
 from tests.util import APITestCase
@@ -354,6 +355,12 @@ class TestDonate(APITestCase):
             # fork: 日本の PayPal アカウント向けの送り方
             self.assertEqual(form_data['cmd'], '_xclick')
             self.assertEqual(form_data['no_shipping'], 1)
+            # fork: イベントごとの寄付完了ページに戻す
+            self.assertTrue(
+                form_data['return'].endswith(
+                    reverse('tracker:paypal_return_event', args=(donation.event_id,))
+                )
+            )
             custom = Signer(
                 salt=str(donation.amount.quantize(Decimal('0.00')))
             ).unsign_object(form_data['custom'].split(':', maxsplit=2)[2])

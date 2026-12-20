@@ -78,6 +78,9 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
                     'receiver_solicitation_text',
                     'receiver_logo',
                     'receiver_privacy_policy',
+                    # fork
+                    'receivernotice',
+                    'donation_complete_notice',
                     'screening_mode',
                     'minimumdonation',
                     'maximum_paypal_donation',

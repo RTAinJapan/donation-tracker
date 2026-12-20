@@ -44,6 +44,12 @@ urlpatterns = [
     path('donate/<slug:event>', donateviews.donate, name='donate'),
     path('donate/', donateviews.donate_current, name='donate_current'),
     path('paypal_return/', donateviews.paypal_return, name='paypal_return'),
+    # fork: イベントごとの寄付完了ページ
+    path(
+        'paypal_return/<int:event>/',
+        donateviews.paypal_return,
+        name='paypal_return_event',
+    ),
     path('paypal_cancel/', donateviews.paypal_cancel, name='paypal_cancel'),
     path('ipn/', include('paypal.standard.ipn.urls')),
     path('analytics/', analyticsviews.post_analytics, name='analytics'),
