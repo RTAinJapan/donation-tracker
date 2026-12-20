@@ -9,7 +9,8 @@ export function asCurrency(amount: string | number, options: CurrencyOptions) {
   const formatOptions = {
     style: 'currency' as const,
     minimumIntegerDigits: 1,
-    minimumFractionDigits: 2,
+    // fork: 小数点以下の桁数は通貨に合わせる（USD は 2 桁、JPY は 0 桁）
+    minimumFractionDigits: getCurrencyFractionDigits(options.currency),
     ...options,
   };
 
@@ -32,6 +33,15 @@ export function useEventCurrency() {
   const { data: event } = useEventFromRoute();
   return (amount: number | string, options?: Omit<CurrencyOptions, 'currency'>) =>
     event ? asCurrency(amount, { ...options, currency: event.paypalcurrency }) : '';
+}
+
+// fork: 通貨の小数点以下の桁数（USD は 2、JPY は 0）。不明な通貨は 2
+export function getCurrencyFractionDigits(currency: string): number {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
 }
 
 export function getCurrencySymbol(currency: string): string {

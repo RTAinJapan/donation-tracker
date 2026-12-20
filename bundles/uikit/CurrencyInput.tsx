@@ -24,10 +24,12 @@ type CurrencyInputProps = Omit<InputWrapperPassthroughProps, 'leader'> & {
 // - formatting according to user's locale
 const CurrencyInput = (props: CurrencyInputProps) => {
   const currencySymbol = CurrencyUtils.getCurrencySymbol(props.currency);
+  // fork: 日本円などは小数点以下を出さない
+  const fractionDigits = CurrencyUtils.getCurrencyFractionDigits(props.currency);
   const {
     size = InputWrapper.Sizes.NORMAL,
     value,
-    placeholder = '0.00',
+    placeholder = (0).toFixed(fractionDigits),
     disabled = false,
     name,
     label,
@@ -66,8 +68,9 @@ const CurrencyInput = (props: CurrencyInputProps) => {
         value={value}
         placeholder={placeholder}
         onInvalidPaste="clamp"
-        minimumValue="0.00"
-        maximumValue={hasMax ? Number.MAX_SAFE_INTEGER.toFixed() : max.toFixed(2)}
+        minimumValue="0"
+        maximumValue={hasMax ? Number.MAX_SAFE_INTEGER.toFixed() : max.toFixed(fractionDigits)}
+        decimalPlaces={fractionDigits}
         // @ts-expect-error what is this type
         onChange={handleChange}
         disabled={disabled}
