@@ -38,6 +38,20 @@ class TestDonation(TestCase):
             name='Test Challenge', istarget=True, event=self.event
         )
 
+    def test_jpy_currency_is_valid(self):
+        # fork: RTA in Japan のイベントは JPY で寄付を受ける
+        self.event.paypalcurrency = 'JPY'
+        self.event.save()
+        donation = models.Donation(
+            amount=Decimal(1000),
+            currency='JPY',
+            domain='PAYPAL',
+            requestedvisibility='ANON',
+            event=self.event,
+        )
+        donation.full_clean()
+        self.assertEqual(donation.currency, 'JPY')
+
     def test_anonymous(self):
         # Anonymous donation is anonymous
         donation = models.Donation(

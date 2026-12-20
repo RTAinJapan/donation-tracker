@@ -45,6 +45,7 @@ _currencyChoices = (
     ('USD', 'US Dollars'),
     ('CAD', 'Canadian Dollars'),
     ('EUR', 'Euros'),
+    ('JPY', 'Japanese Yens'),  # fork
 )
 
 DonorVisibilityChoices = (
