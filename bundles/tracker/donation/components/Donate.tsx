@@ -20,7 +20,6 @@ import { useEventCurrency } from '@public/util/currency';
 import { hasItems } from '@public/util/Types';
 import Anchor from '@uikit/Anchor';
 import Button from '@uikit/Button';
-import Checkbox from '@uikit/Checkbox';
 import Container from '@uikit/Container';
 import CurrencyInput from '@uikit/CurrencyInput';
 import ErrorAlert from '@uikit/ErrorAlert';
@@ -134,10 +133,6 @@ function Internal({ event }: { event: Event }) {
     (email: string) => setDonation(donation => ({ ...donation, requested_email: email })),
     [],
   );
-  const toggleWantsEmails = React.useCallback(
-    () => setDonation(donation => ({ ...donation, email_optin: !donation.email_optin })),
-    [],
-  );
   const updateAmount = React.useCallback((amount: number) => {
     setDonation(donation => ({ ...donation, amount }));
   }, []);
@@ -211,20 +206,7 @@ function Internal({ event }: { event: Event }) {
           maxLength={128}
         />
 
-        <Checkbox
-          checked={donation.email_optin}
-          onChange={toggleWantsEmails}
-          label={
-            <Text size={Text.Sizes.SIZE_14}>
-              {event.receiver_solicitation_text || `${event.receivername} からのメールを受け取る`}
-            </Text>
-          }>
-          {event.receiver_privacy_policy && (
-            <Text size={Text.Sizes.SIZE_12}>
-              {event.receivername} のプライバシーポリシーは <Anchor href={event.receiver_privacy_policy}>こちら</Anchor>
-            </Text>
-          )}
-        </Checkbox>
+        {/* fork: 受取先にメールアドレスを渡す運用はしないので、メール受け取りの欄は出さない */}
 
         <ErrorAlert errors={donation.amount != null ? allErrors?.amount : null} />
 
