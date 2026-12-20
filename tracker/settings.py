@@ -73,6 +73,11 @@ class TrackerSettings(object):
         return getattr(settings, 'TRACKER_PAYPAL_ALLOW_OLD_IPN_FORMAT', False)
 
     @property
+    def TRACKER_DONATION_EMAIL_OPTIN(self):
+        # fork: False にすると、寄付フォームの「受取先からのメールを受け取る」欄を出さない
+        return getattr(settings, 'TRACKER_DONATION_EMAIL_OPTIN', True)
+
+    @property
     def TRACKER_PAYPAL_MAXIMUM_AMOUNT(self):
         # https://www.paypal.com/us/brc/article/understanding-account-limitations
         return getattr(settings, 'TRACKER_PAYPAL_MAXIMUM_AMOUNT', 60000)

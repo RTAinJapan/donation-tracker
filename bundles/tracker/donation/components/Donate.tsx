@@ -42,7 +42,7 @@ import styles from './Donate.mod.css';
 const AMOUNT_PRESETS = [250, 500, 750, 1000, 2500, 5000];
 
 function Internal({ event }: { event: Event }) {
-  const { PRIVACY_POLICY_URL, SWEEPSTAKES_URL, PAYPAL_MAXIMUM_AMOUNT } = useConstants();
+  const { PRIVACY_POLICY_URL, SWEEPSTAKES_URL, PAYPAL_MAXIMUM_AMOUNT, DONATION_EMAIL_OPTIN } = useConstants();
   const { data: prizes, ...prizesState } = usePrizesQuery(
     { urlParams: { eventId: event.id, feed: 'current' } },
     { pollingInterval: 300000 },
@@ -211,20 +211,24 @@ function Internal({ event }: { event: Event }) {
           maxLength={128}
         />
 
-        <Checkbox
-          checked={donation.email_optin}
-          onChange={toggleWantsEmails}
-          label={
-            <Text size={Text.Sizes.SIZE_14}>
-              {event.receiver_solicitation_text || `${event.receivername} からのメールを受け取る`}
-            </Text>
-          }>
-          {event.receiver_privacy_policy && (
-            <Text size={Text.Sizes.SIZE_12}>
-              {event.receivername} のプライバシーポリシーは <Anchor href={event.receiver_privacy_policy}>こちら</Anchor>
-            </Text>
-          )}
-        </Checkbox>
+        {/* fork: 設定でメール受け取りの欄を隠せる */}
+        {DONATION_EMAIL_OPTIN && (
+          <Checkbox
+            checked={donation.email_optin}
+            onChange={toggleWantsEmails}
+            label={
+              <Text size={Text.Sizes.SIZE_14}>
+                {event.receiver_solicitation_text || `${event.receivername} からのメールを受け取る`}
+              </Text>
+            }>
+            {event.receiver_privacy_policy && (
+              <Text size={Text.Sizes.SIZE_12}>
+                {event.receivername} のプライバシーポリシーは{' '}
+                <Anchor href={event.receiver_privacy_policy}>こちら</Anchor>
+              </Text>
+            )}
+          </Checkbox>
+        )}
 
         <ErrorAlert errors={donation.amount != null ? allErrors?.amount : null} />
 
