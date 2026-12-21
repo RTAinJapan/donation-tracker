@@ -14,11 +14,11 @@ export const DonationErrors = {
   AMOUNT_MAXIMUM: (max: number, currency: string) =>
     `寄付額は最高金額の ${CurrencyUtils.asCurrency(max, { currency })} 以下にしてください。`,
 
-  BID_SUM_EXCEEDS_TOTAL: 'インセンティブへの金額の合計が寄付額を超えています。',
+  BID_SUM_EXCEEDS_TOTAL: '寄付額投票への金額の合計が寄付額を超えています。',
 
   INVALID_EMAIL: 'メールアドレスが正しくありません。',
 
-  DUPLICATE_BID_ASSIGNMENT: '同じインセンティブには 1 回しか加えられません。',
+  DUPLICATE_BID_ASSIGNMENT: '同じ寄付額投票には 1 回しか加えられません。',
 };
 
 function sortBid(a: DonationFormEntry['bids'][0], b: DonationFormEntry['bids'][0]) {

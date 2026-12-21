@@ -69,7 +69,7 @@ const renderDonate = async () => {
     expect(incentiveId).toBeDefined();
     await act(() => fireEvent.click(rendered.getByTestId(`incentiveform-incentive-${incentiveId}`)));
     if (bid.amount != null) {
-      await fillField('インセンティブに加える金額', bid.amount.toString());
+      await fillField('寄付額投票に加える金額', bid.amount.toString());
     }
 
     if (bid.custom != null) {
