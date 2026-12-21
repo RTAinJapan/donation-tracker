@@ -1,0 +1,10 @@
+/** Generated Radius Tokens. Do not edit manually **/
+
+:root {
+  --radius-flat: 0px;
+  --radius-minimal: 2px;
+  --radius-normal: 4px;
+  --radius-large: 8px;
+  --radius-xlarge: 16px;
+  --radius-full: 9999999px;
+}

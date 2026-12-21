@@ -1,18 +1,21 @@
-from datetime import timedelta, datetime
+import logging
+import warnings
+from datetime import timedelta
 
-import dateutil.parser
-import pytz
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 
-from tracker.models import Donation, SpeedRun, Bid
+from tracker import util
+from tracker.models import Bid, Donation, SpeedRun
 
 _DEFAULT_DONATION_DELTA = timedelta(hours=3)
 _DEFAULT_DONATION_MAX = 200
 _DEFAULT_DONATION_MIN = 25
 
 # There is a slight complication in how this works, in that we cannot use the 'limit' set-up as a general filter mechanism, so these methods return the actual result, rather than a filter object
+
+logger = logging.getLogger(__name__)
 
 
 def get_recent_donations(
@@ -21,8 +24,12 @@ def get_recent_donations(
     max_donations=_DEFAULT_DONATION_MAX,
     delta=_DEFAULT_DONATION_DELTA,
     query_offset=None,
+    **kwargs,
 ):
-    offset = default_time(query_offset)
+    for key, value in kwargs.items():
+        if value is not None:
+            logger.warning(f'Unexpected param to get_recent_donations: {key}:{value:r}')
+    offset = util.parse_time(query_offset)
     if donations is None:
         donations = Donation.objects.all()
     if delta:
@@ -52,7 +59,7 @@ def get_upcoming_runs(
     delta=_DEFAULT_RUN_DELTA,
     query_offset=None,
 ):
-    offset = default_time(query_offset)
+    offset = util.parse_time(query_offset)
     if runs is None:
         runs = SpeedRun.objects.all()
     if include_current:
@@ -77,8 +84,18 @@ def get_future_runs(**kwargs):
     return get_upcoming_runs(include_current=False, **kwargs)
 
 
-def upcoming_bid_filter(**kwargs):
-    return Q(speedrun__in=(run.id for run in get_upcoming_runs(**kwargs)))
+def upcoming_bid_filter(*, query_offset=None, **kwargs):
+    query_offset = util.parse_time(query_offset)
+    if kwargs:
+        warnings.warn(
+            f'deprecated to pass args to upcoming_bid_filter: {kwargs}',
+            DeprecationWarning,
+        )
+    return Q(state='OPENED') | Q(
+        state__in=Bid.PUBLIC_STATES,
+        speedrun__starttime__lte=query_offset,
+        speedrun__endtime__gte=query_offset,
+    )
 
 
 def get_upcoming_bids(**kwargs):
@@ -86,7 +103,12 @@ def get_upcoming_bids(**kwargs):
 
 
 def future_bid_filter(**kwargs):
-    return upcoming_bid_filter(include_current=False, **kwargs)
+    kwargs.pop('include_current', None)
+    return Q(
+        speedrun__in=(
+            run.id for run in get_upcoming_runs(include_current=False, **kwargs)
+        )
+    )
 
 
 # Gets all of the current prizes that are possible right now (and also _specific_ to right now)
@@ -100,7 +122,7 @@ def concurrent_prizes_filter(runs):
     # it's only a rough guess so maybe it's ok - BC 12/2019
     # ----
     # yes, the filter query here is correct.  We want to get all unwon prizes that _start_ before the last run in the list _ends_, and likewise all prizes that _end_ after the first run in the list _starts_.
-    return Q(prizewinner__isnull=True) & (
+    return Q(claims=None) & (
         Q(startrun__starttime__lte=end_time, endrun__endtime__gte=start_time)
         | Q(starttime__lte=end_time, endtime__gte=start_time)
         | Q(
@@ -113,8 +135,8 @@ def concurrent_prizes_filter(runs):
 
 
 def current_prizes_filter(query_offset=None):
-    offset = default_time(query_offset)
-    return Q(prizewinner__isnull=True) & (
+    offset = util.parse_time(query_offset)
+    return Q(claims=None) & (
         Q(startrun__starttime__lte=offset, endrun__endtime__gte=offset)
         | Q(starttime__lte=offset, endtime__gte=offset)
         | Q(
@@ -133,25 +155,6 @@ def upcoming_prizes_filter(**kwargs):
 
 def future_prizes_filter(**kwargs):
     return upcoming_prizes_filter(include_current=False, **kwargs)
-
-
-def todraw_prizes_filter(query_offset=None):
-    offset = default_time(query_offset)
-    return Q(state='ACCEPTED') & (
-        (
-            Q(prizewinner=None)
-            | (
-                Q(prizewinner__pendingcount__gt=0)
-                & Q(prizewinner__acceptdeadline__lt=offset)
-            )
-        )
-        & (
-            Q(endrun__endtime__lte=offset)
-            | Q(endtime__lte=offset)
-            | (Q(endtime=None) & Q(endrun=None))
-        )
-        & (Q(event__prize_drawing_date=None) | Q(event__prize_drawing_date__lte=offset))
-    )
 
 
 def apply_feed_filter(query, model, feed_name, params=None, user=None):
@@ -173,8 +176,8 @@ def apply_feed_filter(query, model, feed_name, params=None, user=None):
 
 def event_feed_filter(feed_name, params, query):
     if feed_name == 'future':
-        offsettime = default_time(params.get('time', None))
-        query = query.filter(datetime__gte=offsettime)
+        offsettime = util.parse_time(params.get('time', None))
+        query = query.filter(datetime__gte=offsettime, archived=False)
     return query
 
 
@@ -202,13 +205,13 @@ def feed_params(noslice, params, init=None):
     if 'delta' in params:
         call_params['delta'] = timedelta(minutes=int(params['delta']))
     if 'time' in params:
-        call_params['query_offset'] = default_time(params['time'])
+        call_params['query_offset'] = util.parse_time(params['time'])
     return call_params
 
 
 def bid_feed_filter(feed_name, noslice, params, query, user):
     if feed_name == 'all':
-        if not user.has_perm('tracker.view_hidden_bid'):
+        if not user.has_perm('tracker.view_bid'):
             raise PermissionDenied
         pass  # no filtering required
     elif feed_name == 'open':
@@ -216,21 +219,13 @@ def bid_feed_filter(feed_name, noslice, params, query, user):
     elif feed_name == 'closed':
         query = query.filter(state='CLOSED')
     elif feed_name == 'current':
-        query = query.filter(
-            Q(state='OPENED')
-            & (upcoming_bid_filter(**feed_params(noslice, params)) | Q(pinned=True))
-        )
-    elif feed_name == 'current_plus':
-        query = query.filter(
-            Q(state__in=['OPENED', 'CLOSED'])
-            & (upcoming_bid_filter(**feed_params(noslice, params)) | Q(pinned=True))
-        )
+        query = query.filter(upcoming_bid_filter(**feed_params(noslice, params)))
     elif feed_name == 'future':
         query = query.filter(
             Q(state='OPENED') & future_bid_filter(**feed_params(noslice, params))
         )
     elif feed_name == 'pending':
-        if not user.has_perm('tracker.view_hidden_bid'):
+        if not user.has_perm('tracker.view_bid'):
             raise PermissionDenied
         query = query.filter(state='PENDING', count__gt=0)
     elif feed_name is None:
@@ -247,17 +242,18 @@ def donation_feed_filter(feed_name, noslice, params, query, user):
     ):
         raise ValueError(f'Unknown feed name `{feed_name}`')
     if feed_name == 'recent':
-        query = get_recent_donations(
-            **feed_params(noslice, params, {'donations': query})
+        query = query.recent(
+            int(params.get('delta', _DEFAULT_DONATION_DELTA)),
+            util.parse_time(params.get('time', None)),
         )
     elif feed_name == 'toprocess':
         if not user.has_perm('tracker.view_comments'):
             raise PermissionDenied
-        query = query.filter((Q(commentstate='PENDING') | Q(readstate='PENDING')))
+        query = query.to_process()
     elif feed_name == 'toread':
-        query = query.filter(Q(readstate='READY'))
+        query = query.to_read()
     if feed_name != 'all':
-        query = query.filter(transactionstate='COMPLETED', testdonation=False)
+        query = query.completed()
     elif not user.has_perm('tracker.view_pending_donation'):
         raise PermissionDenied
     return query
@@ -267,20 +263,12 @@ def prize_feed_filter(feed_name, noslice, params, query, user):
     if feed_name == 'current':
         call_params = {}
         if 'time' in params:
-            call_params['query_offset'] = default_time(params['time'])
+            call_params['query_offset'] = util.parse_time(params['time'])
         query = query.filter(current_prizes_filter(**call_params))
     elif feed_name == 'future':
         query = query.filter(upcoming_prizes_filter(**feed_params(noslice, params)))
-    elif feed_name == 'won':
-        # TODO: are these used? doesn't seem to take multi-prizes into account
-        query = query.filter(Q(prizewinner__isnull=False))
-    elif feed_name == 'unwon':
-        query = query.filter(Q(prizewinner__isnull=True))
     elif feed_name == 'todraw':
-        call_params = {}
-        if 'time' in params:
-            call_params['query_offset'] = default_time(params['time'])
-        query = query.filter(todraw_prizes_filter(**call_params))
+        query = query.to_draw(time=params.get('time', None))
     if feed_name != 'all':
         query = query.filter(state='ACCEPTED')
     elif not user.has_perm('tracker.change_prize'):
@@ -297,11 +285,3 @@ def canonical_bool(b):
         else:
             b = None
     return b
-
-
-def default_time(time):
-    if time is None:
-        time = datetime.now(tz=pytz.utc)
-    elif isinstance(time, str):
-        time = dateutil.parser.parse(time)
-    return time.astimezone(pytz.utc)

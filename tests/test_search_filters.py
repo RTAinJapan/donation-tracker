@@ -2,17 +2,17 @@
 import datetime
 import random
 
-import pytz
-from django.contrib.auth.models import User, Permission
+from django.contrib.auth.models import Permission, User
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.test import TestCase
+
 from tracker import models
 from tracker.search_feeds import apply_feed_filter
 from tracker.search_filters import run_model_query
 
 from . import randgen
-from .util import today_noon, long_ago_noon
+from .util import long_ago_noon, today_noon
 
 
 def to_id(model):
@@ -22,12 +22,14 @@ def to_id(model):
 class FiltersFeedsTestCase(TestCase):
     def setUp(self):
         self.rand = random.Random(None)
-        self.locked_event = randgen.generate_event(self.rand, start_time=long_ago_noon)
+        self.archived_event = randgen.generate_event(
+            self.rand, start_time=long_ago_noon
+        )
         self.event = randgen.generate_event(self.rand, start_time=today_noon)
         self.event.save()
-        self.runs = randgen.generate_runs(self.rand, self.event, 20, scheduled=True)
-        self.event.prize_drawing_date = self.event.speedrun_set.last().endtime + datetime.timedelta(
-            days=1
+        self.runs = randgen.generate_runs(self.rand, self.event, 20, ordered=True)
+        self.event.prize_drawing_date = (
+            self.event.speedrun_set.last().endtime + datetime.timedelta(days=1)
         )
         self.event.save()
         opened_bids = randgen.generate_bids(self.rand, self.event, 15, state='OPENED')
@@ -46,10 +48,10 @@ class FiltersFeedsTestCase(TestCase):
         )
         self.opened_bids += denied_bids[0]
         self.denied_bids = denied_bids[1]
-        self.pinned_bid = opened_bids[0][-1]
-        self.pinned_bid.pinned = True
-        self.pinned_bid.save()
         self.accepted_prizes = randgen.generate_prizes(self.rand, self.event, 5)
+        for prize in self.accepted_prizes:
+            prize.acceptemailsent = True
+            prize.save()
         self.pending_prizes = randgen.generate_prizes(
             self.rand, self.event, 5, state='PENDING'
         )
@@ -78,15 +80,11 @@ class FiltersFeedsTestCase(TestCase):
         )
         self.hidden_user = User.objects.create(username='hidden')
         self.hidden_user.user_permissions.add(
-            Permission.objects.get(name='Can view hidden bids')
+            Permission.objects.get(name='Can view bid')
         )
         self.prize_user = User.objects.create(username='prize')
         self.prize_user.user_permissions.add(
             Permission.objects.get(name='Can change prize')
-        )
-        self.locked_user = User.objects.create(username='locked')
-        self.locked_user.user_permissions.add(
-            Permission.objects.get(name='Can edit locked events')
         )
         self.donation_user = User.objects.create(username='donation')
         self.donation_user.user_permissions.add(
@@ -116,6 +114,22 @@ class TestPrizeFeeds(FiltersFeedsTestCase):
         expected = self.query
         self.assertSetEqual(set(actual), set(expected))
 
+    def test_to_draw_without_draw_date(self):
+        for p in self.accepted_prizes:
+            p.starttime = p.endtime = None
+            p.startrun = p.endrun = None
+            p.save()
+        self.event.prize_drawing_date = None
+        self.event.save()
+        actual = apply_feed_filter(
+            self.query,
+            'prize',
+            'todraw',
+            user=self.prize_user,
+        )
+        expected = self.accepted_prizes
+        self.assertSetEqual(set(actual), set(expected))
+
     def test_todraw_feed_during_event_with_date(self):
         actual = apply_feed_filter(
             self.query,
@@ -140,13 +154,13 @@ class TestPrizeFeeds(FiltersFeedsTestCase):
 
     def test_todraw_feed_with_expired_winner(self):
         # hasn't expired yet
-        models.PrizeWinner.objects.create(
+        models.PrizeClaim.objects.create(
             winner=self.donations[0].donor,
             prize=self.accepted_prizes[0],
             acceptdeadline=self.event.prize_drawing_date + datetime.timedelta(days=14),
         )
         # accepted
-        models.PrizeWinner.objects.create(
+        models.PrizeClaim.objects.create(
             winner=self.donations[0].donor,
             prize=self.accepted_prizes[1],
             acceptcount=1,
@@ -154,11 +168,12 @@ class TestPrizeFeeds(FiltersFeedsTestCase):
             acceptdeadline=self.event.prize_drawing_date + datetime.timedelta(days=12),
         )
         # no expiration
-        models.PrizeWinner.objects.create(
-            winner=self.donations[0].donor, prize=self.accepted_prizes[2],
+        models.PrizeClaim.objects.create(
+            winner=self.donations[0].donor,
+            prize=self.accepted_prizes[2],
         )
         # expired
-        models.PrizeWinner.objects.create(
+        models.PrizeClaim.objects.create(
             winner=self.donations[0].donor,
             prize=self.accepted_prizes[3],
             acceptdeadline=self.event.prize_drawing_date + datetime.timedelta(days=12),
@@ -189,48 +204,30 @@ class TestBidSearchesAndFeeds(FiltersFeedsTestCase):
         expected = self.query.filter(state='CLOSED')
         self.assertSetEqual(set(actual), set(expected))
 
-    # TODO: these need more detailed tests
     def test_current_feed(self):
+        run = self.event.speedrun_set.first()
         actual = apply_feed_filter(
             self.query,
             'bid',
             'current',
-            params=dict(time=self.event.datetime, min_runs=0, max_runs=5),
+            params=dict(time=run.starttime),
         )
         expected = self.query.filter(
             Q(
-                speedrun__in=(
-                    r.pk
-                    for r in self.event.speedrun_set.filter(
-                        endtime__lte=self.event.datetime.astimezone(pytz.utc)
-                        + datetime.timedelta(hours=6)
-                    )[:5]
-                )
+                speedrun=run,
+                state__in=models.Bid.PUBLIC_STATES,
             )
-            | Q(pinned=True),
-            state='OPENED',
+            | Q(state='OPENED'),
         )
         self.assertSetEqual(set(actual), set(expected))
-
-    def test_current_plus_feed(self):
         actual = apply_feed_filter(
             self.query,
             'bid',
-            'current_plus',
-            params=dict(time=self.event.datetime, min_runs=0, max_runs=5),
+            'current',
+            params=dict(time=run.starttime - datetime.timedelta(hours=1)),
         )
         expected = self.query.filter(
-            Q(
-                speedrun__in=(
-                    r.pk
-                    for r in self.event.speedrun_set.filter(
-                        endtime__lte=self.event.datetime.astimezone(pytz.utc)
-                        + datetime.timedelta(hours=6)
-                    )[:5]
-                )
-            )
-            | Q(pinned=True),
-            state__in=['OPENED', 'CLOSED'],
+            state='OPENED',
         )
         self.assertSetEqual(set(actual), set(expected))
 

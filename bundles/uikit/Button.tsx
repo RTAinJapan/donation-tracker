@@ -1,5 +1,5 @@
-import * as React from 'react';
-import classNames from 'classnames';
+import React from 'react';
+import cn from 'classnames';
 
 import styles from './Button.mod.css';
 
@@ -19,13 +19,13 @@ const ButtonSizes = {
 };
 
 type ButtonProps = {
-  color?: typeof ButtonColors[keyof typeof ButtonColors];
-  size?: typeof ButtonSizes[keyof typeof ButtonSizes];
-  look?: typeof ButtonLooks[keyof typeof ButtonLooks];
+  color?: (typeof ButtonColors)[keyof typeof ButtonColors];
+  size?: (typeof ButtonSizes)[keyof typeof ButtonSizes];
+  look?: (typeof ButtonLooks)[keyof typeof ButtonLooks];
   fullwidth?: boolean;
   disabled?: boolean;
   tabIndex?: -1 | 0;
-  className?: string;
+  className?: cn.Argument;
   children: React.ReactNode;
   onClick?: () => void;
 };
@@ -45,7 +45,7 @@ const Button = (props: ButtonProps) => {
   } = props;
 
   const handleClick = React.useCallback(
-    e => {
+    (e: React.MouseEvent) => {
       e.preventDefault();
       if (!disabled && onClick != null) onClick();
       return false;
@@ -60,7 +60,7 @@ const Button = (props: ButtonProps) => {
       disabled={disabled}
       type="button"
       tabIndex={tabIndex}
-      className={classNames(styles.button, color, size, look, className, {
+      className={cn(styles.button, color, size, look, className, {
         [styles.isFullwidth]: fullwidth,
       })}>
       {children}

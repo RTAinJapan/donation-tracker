@@ -1,64 +1,62 @@
 from django.contrib import admin
-from django.urls import reverse
 from django.utils.safestring import mark_safe
 
-from tracker import models
-from .forms import (
-    DonationBidForm,
-    PrizeWinnerForm,
-    DonorPrizeEntryForm,
-    PrizeForm,
-)
+from tracker import models, viewutil
 
 
 class CustomStackedInline(admin.StackedInline):
-    # Adds an link that lets you edit an in-line linked object
+    def get_readonly_fields(self, request, obj=None):
+        return tuple(super().get_readonly_fields(request, obj)) + ('edit_link',)
+
     def edit_link(self, instance):
+        """
+        Adds a link that lets you edit an in-line linked object
+        """
         if instance.id is not None:
-            url = reverse(
-                'admin:{label}_{merge}_change'.format(
-                    label=instance._meta.app_label, merge=instance._meta.model_name
-                ),
-                args=[instance.id],
-            )
+            url = viewutil.admin_url(instance)
             return mark_safe('<a href="{u}">Edit</a>'.format(u=url))
         else:
-            return mark_safe('Not Saved Yet')
+            return '-'
 
 
 class DonationBidInline(CustomStackedInline):
-    form = DonationBidForm
+    autocomplete_fields = ('bid',)
     model = models.DonationBid
     extra = 0
     max_num = 100
-    readonly_fields = ('edit_link',)
 
 
 class BidInline(CustomStackedInline):
     model = models.Bid
-    fieldsets = [
-        (
-            None,
-            {
-                'fields': [
-                    'name',
-                    'description',
-                    'shortdescription',
-                    'istarget',
-                    'goal',
-                    'state',
-                    'total',
-                    'edit_link',
-                ],
-            },
-        )
-    ]
     extra = 0
-    readonly_fields = (
-        'total',
-        'edit_link',
-    )
+    readonly_fields = ('total',)
     ordering = ('-total', 'name')
+
+    def get_fieldsets(self, request, obj=None):
+        return [
+            (
+                None,
+                {
+                    'fields': [
+                        'name',
+                        'description',
+                        'shortdescription',
+                        'istarget',
+                        'goal',
+                        'state',
+                        'estimate',
+                        'total',
+                        'edit_link',
+                    ],
+                },
+            )
+        ]
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if obj and not obj.allowuseroptions:
+            readonly_fields = readonly_fields + ('state',)
+        return readonly_fields
 
 
 class BidOptionInline(BidInline):
@@ -66,53 +64,77 @@ class BidOptionInline(BidInline):
     verbose_name = 'Option'
     fk_name = 'parent'
 
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        if obj and obj.allowuseroptions:
+            formset.form.base_fields['state'].choices = [
+                (obj.state, 'Inherit Parent State'),
+                ('PENDING', 'Pending'),
+                ('DENIED', 'Denied'),
+            ]
+        return formset
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj and obj.allowuseroptions:
+            # hide some fields that don't make sense for user submitted options
+            fieldsets[0][1]['fields'].remove('description')
+            fieldsets[0][1]['fields'].remove('shortdescription')
+            fieldsets[0][1]['fields'].remove('istarget')
+            fieldsets[0][1]['fields'].remove('estimate')
+        fieldsets[0][1]['fields'].remove('goal')
+        return fieldsets
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if not (obj and obj.allowuseroptions):
+            readonly_fields += ('state',)
+        return readonly_fields
+
 
 class BidDependentsInline(BidInline):
     verbose_name_plural = 'Dependent Bids'
     verbose_name = 'Dependent Bid'
     fk_name = 'biddependency'
 
+    def has_add_permission(self, request, obj):
+        return False
 
-class EventBidInline(BidInline):
-    def get_queryset(self, request):
-        qs = super(EventBidInline, self).get_queryset(request)
-        return qs.filter(speedrun=None)
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        fieldsets[0][1]['fields'].remove('goal')
+        return fieldsets
+
+
+class BidChainedInline(BidInline):
+    verbose_name = 'Chained Bid'
+    fk_name = 'parent'
+    max_num = 1
+    readonly_fields = BidInline.readonly_fields + ('chain_goal', 'chain_remaining')
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        fieldsets[0][1]['fields'].remove('istarget')
+        fieldsets[0][1]['fields'].extend(('chain_goal', 'chain_remaining'))
+        return fieldsets
 
 
 class PrizeWinnerInline(CustomStackedInline):
-    form = PrizeWinnerForm
-    model = models.PrizeWinner
-    readonly_fields = ['winner_email', 'edit_link']
+    autocomplete_fields = ('winner', 'prize')
+    model = models.PrizeClaim
+    readonly_fields = ('winner_email',)
+    extra = 0
 
     def winner_email(self, obj):
         return obj.winner.email
 
-    extra = 0
-
 
 class DonorPrizeEntryInline(CustomStackedInline):
-    form = DonorPrizeEntryForm
+    autocomplete_fields = ('donor', 'prize')
     model = models.DonorPrizeEntry
-    readonly_fields = ['edit_link']
     extra = 0
 
 
-class PrizeInline(CustomStackedInline):
-    model = models.Prize
-    form = PrizeForm
-    fk_name = 'endrun'
-    extra = 0
-    fields = [
-        'name',
-        'description',
-        'shortdescription',
-        'handler',
-        'image',
-        'altimage',
-        'event',
-        'state',
-        'allowed_prize_countries',
-        'disallowed_prize_regions',
-        'edit_link',
-    ]
-    readonly_fields = ('edit_link',)
+class VideoLinkInline(CustomStackedInline):
+    model = models.VideoLink
+    extra = 1

@@ -8,34 +8,33 @@
 {% block content %}
 
     <h2 class="text-center">
-        {% include "tracker/partials/donor_link.html" with donor=donation.donor_cache only %}
+        {{ donation.visible_donor_name }}
+{#        {% include "tracker/partials/donor_link.html" with donor=donation.donor_cache only %}#}
         <br />
         {% trans "Time Received" %}:
-        <span class="datetime">{{ donation.timereceived|date:"DATETIME_FORMAT" }}</span>
+        <span class="datetime">{{ donation.timereceived|date:"c" }}</span>
         &mdash;
         {% trans "Amount" %}:
-        {{ donation.amount|money }}
+        {% money event donation.amount %}
     </h2>
-    {% if donation.comment %}
-        <table class="table table-condensed">
-            <thead>
-            <tr>
-                <th align="center">
-                    <b>
-                        {% trans "Comment" %}
-                    </b>
-                </th>
-            </tr>
-            </thead>
-            <tr>
-                <td class="{{ donation.commentstate }}">
-                    {% with donation.comment as comment %}{% with donation.commentstate as state %}
-                        {% include "tracker/partials/comment.html" %}
-                    {% endwith %}{% endwith %}
-                </td>
-            </tr>
-        </table>
-    {% endif %}
+    <table class="table table-condensed">
+        <thead>
+        <tr>
+            <th align="center">
+                <b>
+                    {% trans "Comment" %}
+                </b>
+            </th>
+        </tr>
+        </thead>
+        <tr>
+            <td class="{{ donation.commentstate }}">
+                {% with donation.comment as comment %}{% with donation.commentstate as state %}
+                    {% include "tracker/partials/comment.html" %}
+                {% endwith %}{% endwith %}
+            </td>
+        </tr>
+    </table>
 
     {% if donationbids %}
         <h3>
@@ -60,13 +59,19 @@
                     <td>
                         {% if donation_bid.speedrun_id %}
                             <a href="{% url 'tracker:run' pk=donation_bid.speedrun_id %}">{{ donation_bid.speedrun.name_with_category }}</a>
+                        {% else %}
+                            &mdash;
                         {% endif %}
                     </td>
                     <td>
-                        <a href="{% url 'tracker:bid' pk=donation_bid.bid_id %}">{{ donation_bid.fullname }}</a>
+                        <!-- FIXME: recursive DB fetches -->
+                        <a href="{% url 'tracker:bid' pk=donation_bid.bid_id %}">
+                          {% if donation_bid.bid.parent %}{{ donation_bid.bid.parent.name }} &mdash;{% endif %}
+                          {{ donation_bid.bid.name }}
+                        </a>
                     </td>
                     <td>
-                        {{ donation_bid.amount|money }}
+                        {% money event donation_bid.amount %}
                     </td>
                 </tr>
             {% endfor %}

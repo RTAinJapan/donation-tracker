@@ -3,9 +3,14 @@
 
 <tr class="small">
     <td>
-        <a href="{% url 'tracker:bid' pk=bid.id %}">
+        {% if chained %}
+          {{ bid.name }}
+        {% else %}
+          <a href="{% url 'tracker:bid' pk=bid.id %}">
             {{ bid.name }}
-        </a>
+          </a>
+          {% if bid.chain %}({% blocktrans count steps=bid.total_steps %}{{ steps }} step{% plural %}{{ steps }} steps{% endblocktrans %}){% endif %}
+        {% endif %}
         {% if bid.children %}
             <button id="bidOptionShow-{{ bid.id }}"
                     onclick="
@@ -13,7 +18,7 @@
                             $('#bidOptionHide-{{ bid.id }}').show();
                             $('#bidOptionData-{{ bid.id }}').show();
                             ">
-                選択肢を表示
+                {% trans "Show Options" %}
             </button>
             <button style="display:none" id="bidOptionHide-{{ bid.id }}"
                     onclick="
@@ -21,33 +26,36 @@
                             $('#bidOptionHide-{{ bid.id }}').hide();
                             $('#bidOptionData-{{ bid.id }}').hide();
                             ">
-                選択肢を隠す
+                {% trans "Hide Options" %}
             </button>
         {% endif %}
     </td>
-    <td>
-        {% if bid.speedrun %}
-            {{ bid.speedrun }}
-        {% endif %}
-    </td>
-    <td>
-        {% if bid.event %}
-            {{ bid.event }}
-        {% endif %}
-    </td>
+    {% if not hiderun %}
+        <td>
+            {{ bid.speedrun|default:'&mdash;' }}
+        </td>
+    {% endif %}
     <td>
         {{ bid.description }}
     </td>
     <td>
-        {{ bid.total | money }}
+      {% if chained %}
+        {% money bid.currency bid.chain_total %}
+      {% else %}
+        {% money bid.currency bid.total %}
+      {% endif %}
     </td>
-    <td>
-        {% if bid.goal %}
-            {{ bid.goal | money }}
-        {% else %}
-            (なし)
-        {% endif %}
-    </td>
+    {% if not hidegoal %}
+      <td>
+          {% if bid.chain and not chained %}
+              {% money bid.currency bid.full_chain %}
+          {% elif bid.goal %}
+              {% money bid.currency bid.goal %}
+          {% else %}
+              &mdash;
+          {% endif %}
+      </td>
+    {% endif %}
 </tr>
 
 {% if bid.children %}
@@ -58,3 +66,7 @@
     </tr>
     <tr style="display:none"></tr>
 {% endif %}
+
+{% for step in bid.steps %}
+  {% include 'tracker/partials/option.html' with bid=step hiderun=hiderun chained=1 only %}
+{% endfor %}

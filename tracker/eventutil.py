@@ -1,64 +1,77 @@
 import json
+import logging
 import traceback
-import urllib.request
 
-from django.core import serializers
-from django.db.models import Sum
-from channels.layers import get_channel_layer
+import requests
 from asgiref.sync import async_to_sync
-from django.urls.base import reverse
+from channels.layers import get_channel_layer
+from django.core import serializers
+from django.db.models import Count, Sum
 
 import tracker.models as models
 import tracker.viewutil as viewutil
+from tracker.consumers.processing import broadcast_new_donation_to_processors
 
-# TODO: this is 2018, we ought to be using requests
+logger = logging.getLogger(__name__)
 
 
 def post_donation_to_postbacks(donation):
-    event_donations = models.Donation.objects.filter(
-        event=donation.event.id, transactionstate='COMPLETED',
-    )
-    total = event_donations.aggregate(amount=Sum('amount'))['amount']
-
-    if total is None:
-        total = 0
+    event_donations = models.Donation.objects.filter(event=donation.event).completed()
+    agg = event_donations.aggregate(total=Sum('amount'), count=Count('amount'))
+    total = agg['total']
+    donation_count = agg['count']
 
     data = {
         'id': donation.id,
-        'timereceived': str(donation.timereceived),
+        'event': donation.event_id,
+        'timereceived': donation.timereceived.astimezone(
+            donation.event.timezone
+        ).isoformat(),
         'comment': donation.comment,
         'amount': float(donation.amount),
-        'donor__visibility': donation.donor.visibility,
-        'donor__visiblename': donation.donor.visible_name(),
+        'currency': donation.currency,
+        # FIXME: donor being None only happens in tests
+        'donor__visibility': donation.donor and donation.donor.visibility,
+        'donor__visiblename': donation.donor and donation.donor.visible_name,
         'new_total': float(total),
         'domain': donation.domain,
+        'bids': [
+            {
+                'id': db.bid.id,
+                'total': float(db.bid.total),
+                'parent': db.bid.parent_id,
+                'name': db.bid.name,
+                'goal': float(db.bid.goal) if db.bid.goal else None,
+                'state': db.bid.state,
+                'speedrun': db.bid.speedrun_id,
+            }
+            for db in donation.bids.public().select_related('bid')
+        ],
     }
 
     async_to_sync(get_channel_layer().group_send)(
         'donations', {'type': 'donation', **data}
     )
 
-    try:
-        data_json = json.dumps(
-            data, ensure_ascii=False, cls=serializers.json.DjangoJSONEncoder
-        ).encode('utf-8')
+    broadcast_new_donation_to_processors(donation, float(total), donation_count)
 
-        postbacks = models.PostbackURL.objects.filter(event=donation.event)
-        for postback in postbacks:
-            opener = urllib.request.build_opener()
-            req = urllib.request.Request(
+    data_json = json.dumps(
+        data, ensure_ascii=False, cls=serializers.json.DjangoJSONEncoder
+    ).encode('utf-8')
+
+    postbacks = models.PostbackURL.objects.filter(event=donation.event)
+    for postback in postbacks:
+        try:
+            requests.post(
                 postback.url,
-                data_json,
+                data=data_json,
                 headers={'Content-Type': 'application/json; charset=utf-8'},
+                timeout=5,
             )
-            opener.open(req, timeout=5)
-    except Exception:
-        viewutil.tracker_log(
-            'postback_url', traceback.format_exc(), event=donation.event
-        )
-
-
-def make_paypal_return_url(donation: models.Donation):
-    if donation.event.receivertype == 'msf2021':
-        return reverse('tracker:paypal_return_msf2025w')
-    return reverse('tracker:paypal_return')
+        except Exception:
+            logger.exception('Error sending postback')
+            viewutil.tracker_log(
+                'postback_url',
+                f'{postback.id}\n{traceback.format_exc()}',
+                event=donation.event,
+            )

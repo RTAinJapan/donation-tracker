@@ -1,20 +1,22 @@
 # base
-celery==5.2.7
-channels==3.0.4
+celery==5.7.0
+channels==4.3.2
+setuptools
+wheel
 # django explicitly not listed here because azure installs a particular series immediately after
-django-ajax-selects==1.9.1
-django-ical==1.8.3
+django-ical==1.10.0
 django-paypal==1.1.2
-django-mptt==0.13.4
-django-post-office==3.6.0
-django-timezone-field==5.0
-djangorestframework==3.13.1
-pre-commit==2.19.0
-python-dateutil==2.8.2
-pytz==2022.1
-webpack-manifest==2.1.1
+django-mptt==0.22.0
+django-post-office==3.13.0
+django-timezone-field==7.2.2
+djangorestframework==3.18.3
+pre-commit==4.7.0
+babel==2.19.0
 # only for testing
-responses~=0.21.0
-selenium==4.2.0
-tblib==1.7.0
-unittest-xml-reporting==3.2.0
+daphne==4.2.3
+msgpack==1.2.4
+responses~=0.26.3
+selenium==4.54.0
+tblib==3.2.2
+tqdm==4.70.1
+unittest-xml-reporting==4.0.0

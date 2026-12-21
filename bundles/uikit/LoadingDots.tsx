@@ -1,6 +1,6 @@
-import * as React from 'react';
-import classNames from 'classnames';
-import _ from 'lodash';
+import React from 'react';
+import cn from 'classnames';
+import times from 'lodash/times';
 
 import styles from './LoadingDots.mod.css';
 
@@ -18,7 +18,7 @@ type LoadingDotsProps = {
   count?: number;
   spacing?: number;
   radius?: number;
-  className?: string;
+  className?: cn.Argument;
 };
 
 const LoadingDots = (props: LoadingDotsProps) => {
@@ -37,8 +37,12 @@ const LoadingDots = (props: LoadingDotsProps) => {
   const verticalCenter = radius + spacing / 2;
 
   return (
-    <svg className={classNames(styles.dots, className)} viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`} width={width}>
-      {_.times(count, index => (
+    <svg
+      className={cn(styles.dots, className)}
+      viewBox={`0 0 ${viewBoxWidth} ${viewBoxHeight}`}
+      width={width}
+      data-testid="spinner">
+      {times(count, index => (
         <g key={index} transform={`translate(${spacing * (index + 1)} ${verticalCenter})`}>
           <circle cx="0" cy="0" r={radius} fill="currentColor" transform="scale(0.5 0.5)">
             <animateTransform
@@ -50,7 +54,8 @@ const LoadingDots = (props: LoadingDotsProps) => {
               values="0;1;0"
               keyTimes="0;0.5;1"
               dur={duration}
-              repeatCount="indefinite"></animateTransform>
+              repeatCount="indefinite"
+            />
           </circle>
         </g>
       ))}

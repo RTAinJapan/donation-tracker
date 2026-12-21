@@ -1,12 +1,15 @@
-import * as React from 'react';
-import classNames from 'classnames';
+import React from 'react';
+import cn from 'classnames';
 import ReactNumeric from 'react-numeric';
+
+import * as CurrencyUtils from '@public/util/currency';
 
 import InputWrapper, { InputWrapperPassthroughProps } from './InputWrapper';
 
 import styles from './CurrencyInput.mod.css';
 
-type CurrencyInputProps = InputWrapperPassthroughProps & {
+type CurrencyInputProps = Omit<InputWrapperPassthroughProps, 'leader'> & {
+  currency: string;
   value?: number;
   placeholder?: string;
   disabled?: boolean;
@@ -20,15 +23,18 @@ type CurrencyInputProps = InputWrapperPassthroughProps & {
 // - entering thousandths or beyond
 // - formatting according to user's locale
 const CurrencyInput = (props: CurrencyInputProps) => {
+  const currencySymbol = CurrencyUtils.getCurrencySymbol(props.currency);
+  // fork: 日本円などは小数点以下を出さない
+  const fractionDigits = CurrencyUtils.getCurrencyFractionDigits(props.currency);
   const {
     size = InputWrapper.Sizes.NORMAL,
     value,
-    placeholder = '0.00',
+    placeholder = (0).toFixed(fractionDigits),
     disabled = false,
     name,
     label,
     hint,
-    leader = '$',
+    leader = currencySymbol,
     trailer,
     marginless = false,
     className,
@@ -39,15 +45,15 @@ const CurrencyInput = (props: CurrencyInputProps) => {
   const hasMax = max == null || max === Infinity;
 
   const handleChange = React.useCallback(
-    (_event, value) => {
-      onChange != null && onChange(value, name);
+    (event: React.ChangeEvent<HTMLInputElement>, value: number) => {
+      onChange?.(value, name);
     },
     [name, onChange],
   );
 
   return (
     <InputWrapper
-      className={classNames(className, { [styles.disabled]: disabled })}
+      className={cn(className, { [styles.disabled]: disabled })}
       label={label}
       name={name}
       hint={hint}
@@ -62,8 +68,10 @@ const CurrencyInput = (props: CurrencyInputProps) => {
         value={value}
         placeholder={placeholder}
         onInvalidPaste="clamp"
-        minimumValue="0.00"
-        maximumValue={hasMax ? Number.MAX_SAFE_INTEGER.toFixed() : max.toFixed(2)}
+        minimumValue="0"
+        maximumValue={hasMax ? Number.MAX_SAFE_INTEGER.toFixed() : max.toFixed(fractionDigits)}
+        decimalPlaces={fractionDigits}
+        // @ts-expect-error what is this type
         onChange={handleChange}
         disabled={disabled}
         data-testid={name}

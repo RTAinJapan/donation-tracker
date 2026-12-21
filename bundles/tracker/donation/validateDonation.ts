@@ -1,63 +1,82 @@
-import _ from 'lodash';
 import validator from 'validator';
 
+import { DonationPost } from '@public/apiv2/APITypes';
+import { Event } from '@public/apiv2/Models';
+import { APIError } from '@public/apiv2/reducers/trackerBaseApi';
 import * as CurrencyUtils from '@public/util/currency';
-
-import { EventDetails } from '@tracker//event_details/EventDetailsTypes';
-
-import { MAX_BIDS_PER_DONATION } from './DonationConstants';
-import { Bid, Donation, Validation } from './DonationTypes';
+import { sum } from '@public/util/reduce';
 
 export const DonationErrors = {
-  NO_AMOUNT: '寄付額が設定されていません',
+  NO_AMOUNT: '寄付額が設定されていません。',
 
-  AMOUNT_MINIMUM: (min: number) => `寄付額は最低金額の (${CurrencyUtils.asCurrency(min)}) 以上に設定してください`,
-  AMOUNT_MAXIMUM: (max: number) => `寄付額は最高金額の (${CurrencyUtils.asCurrency(max)}) 以下に設定してください`,
+  AMOUNT_MINIMUM: (min: number, currency: string) =>
+    `寄付額は最低金額の ${CurrencyUtils.asCurrency(min, { currency })} 以上にしてください。`,
+  AMOUNT_MAXIMUM: (max: number, currency: string) =>
+    `寄付額は最高金額の ${CurrencyUtils.asCurrency(max, { currency })} 以下にしてください。`,
 
-  TOO_MANY_BIDS: (maxBids: number) => `1回の寄付に設定できるビッツは ${maxBids} 件までです`,
-  BID_SUM_EXCEEDS_TOTAL: 'ビッツ額の合計が寄付額を越えています。',
+  BID_SUM_EXCEEDS_TOTAL: 'インセンティブへの金額の合計が寄付額を超えています。',
 
-  INVALID_EMAIL: '無効なメールアドレスです',
+  INVALID_EMAIL: 'メールアドレスが正しくありません。',
+
+  DUPLICATE_BID_ASSIGNMENT: '同じインセンティブには 1 回しか加えられません。',
 };
 
-export default function validateDonation(eventDetails: EventDetails, donation: Donation, bids: Bid[]): Validation {
-  const sumOfBids = _.sumBy(bids, 'amount');
-  const errors = [];
-
-  if (donation.amount == null) {
-    errors.push({ field: 'amount', message: DonationErrors.NO_AMOUNT });
+function sortBid(a: DonationFormEntry['bids'][0], b: DonationFormEntry['bids'][0]) {
+  if ('parent' in a && !('parent' in b)) {
+    return -1;
+  } else if (!('parent' in a) && 'parent' in b) {
+    return 1;
+  } else if ('parent' in a && 'parent' in b) {
+    const c = a.parent - b.parent;
+    if (c !== 0) return c;
+    return a.name.localeCompare(b.name);
+  } else if ('id' in a && 'id' in b) {
+    return a.id - b.id;
   } else {
-    if (donation.amount < eventDetails.minimumDonation) {
-      errors.push({
-        field: 'amount',
-        message: DonationErrors.AMOUNT_MINIMUM(eventDetails.minimumDonation),
-      });
-    }
+    throw new Error('not sure how we got here');
+  }
+}
 
-    if (donation.amount > eventDetails.maximumDonation) {
-      errors.push({
-        field: 'amount',
-        message: DonationErrors.AMOUNT_MAXIMUM(eventDetails.maximumDonation),
-      });
-    }
+export type DonationFormEntry = Omit<DonationPost, 'amount' | 'event'> & { amount?: number };
 
-    if (bids.length > MAX_BIDS_PER_DONATION) {
-      errors.push({ field: 'bids', message: DonationErrors.TOO_MANY_BIDS(MAX_BIDS_PER_DONATION) });
-    }
+export default function validateDonation(event: Event, donation: DonationFormEntry, maximum: number): APIError | null {
+  const sumOfBids = donation.bids.map(b => b.amount).reduce(sum, 0);
+  const errors: Record<string, string> = {};
 
-    if (bids.length > 0) {
-      if (sumOfBids > donation.amount) {
-        errors.push({ field: 'bids', message: DonationErrors.BID_SUM_EXCEEDS_TOTAL });
+  const bids = donation.bids.toSorted(sortBid);
+
+  bids.forEach((b, i) => {
+    if (i > 0) {
+      const a = bids[i - 1];
+      if (
+        ('id' in a && 'id' in b && a.id === b.id) ||
+        ('parent' in a && 'parent' in b && a.parent === b.parent && a.name === b.name)
+      ) {
+        errors['bids'] = DonationErrors.DUPLICATE_BID_ASSIGNMENT;
       }
     }
+  });
+
+  if (donation.amount == null) {
+    errors['amount'] = DonationErrors.NO_AMOUNT;
+  } else if (donation.amount < event.minimumdonation) {
+    errors['amount'] = DonationErrors.AMOUNT_MINIMUM(event.minimumdonation, event.paypalcurrency);
+  } else if (donation.amount > maximum) {
+    errors['amount'] = DonationErrors.AMOUNT_MAXIMUM(maximum, event.paypalcurrency);
   }
 
-  if (donation.email !== '' && !validator.isEmail(donation.email)) {
-    errors.push({ field: 'email', message: DonationErrors.INVALID_EMAIL });
+  if (donation.amount != null && sumOfBids > donation.amount) {
+    errors['bids'] = DonationErrors.BID_SUM_EXCEEDS_TOTAL;
   }
 
-  return {
-    valid: errors.length === 0,
-    errors,
-  };
+  if (donation.requested_email !== '' && !validator.isEmail(donation.requested_email)) {
+    errors['email'] = DonationErrors.INVALID_EMAIL;
+  }
+
+  return Object.keys(errors).length
+    ? {
+        status: 400,
+        data: errors,
+      }
+    : null;
 }

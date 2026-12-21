@@ -15,9 +15,9 @@
 
     {% include "tracker/partials/event_links.html" with index='tracker:prizeindex' %}
 
-    {% if settings.SWEEPSTAKES_URL %}
+    {% if settings.TRACKER_SWEEPSTAKES_URL %}
       <div class="text-center">No donation necessary for a chance to win.
-        See <a href="{{ settings.SWEEPSTAKES_URL }}" target="_blank" rel="noopener noreferrer">sweepstakes rules</a> for
+        See <a href="{{ settings.TRACKER_SWEEPSTAKES_URL }}" target="_blank" rel="noopener noreferrer">sweepstakes rules</a> for
         details and instructions.
       </div>
     {% endif %}
@@ -38,13 +38,7 @@
                 {% trans "Games" %}
             </th>
             <th>
-                {% trans "Category" %}
-            </th>
-            <th>
                 {% trans "Image" %}
-            </th>
-            <th>
-                {% trans "Winner" %}
             </th>
         </tr>
         </thead>
@@ -60,7 +54,7 @@
                     {{ prize.provider }}
                 </td>
                 <td>
-                    {{ prize.minimumbid|money }}
+                    {% money event prize.minimumbid %}
                     {% if prize.sumdonations %}
                         Cumulative Donations
                     {% else %}
@@ -80,13 +74,10 @@
                         </a>
                     {% endif %}
                     {% if prize.starttime %}
-                      <b>Opens:</b> <span class='datetime'>{{ prize.starttime|date:"DATETIME_FORMAT" }}</span>
+                      <b>Opens:</b> <span class='datetime'>{{ prize.starttime|date:"c" }}</span>
                       <i class="fa fa-arrows-h"></i>
-                      <b>Closes:</b> <span class='datetime'>{{ prize.endtime|date:"DATETIME_FORMAT" }}</span>
+                      <b>Closes:</b> <span class='datetime'>{{ prize.endtime|date:"c" }}</span>
                     {% endif %}
-                </td>
-                <td>
-                    {{ prize.category }}
                 </td>
                 <td>
                     {% if prize.image %}
@@ -96,18 +87,6 @@
                     {% else %}
                         {% trans "None" %}
                     {% endif %}
-                </td>
-                <td>
-                  {% if prize.key_code %}
-                    {{ prize.get_winners|length }} winner(s)
-                  {% else %}
-                    {% for winner in prize.get_prize_winners %}
-                      {% if not forloop.first %} - {% endif %}
-                      {% include "tracker/partials/donor_link.html" with donor=winner.donor_cache %}
-                    {% empty %}
-                      {% trans "None" %}
-                    {% endfor %}
-                  {% endif %}
                 </td>
             </tr>
         {% endfor %}

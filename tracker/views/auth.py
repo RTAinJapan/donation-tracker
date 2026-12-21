@@ -5,9 +5,11 @@ from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
 
 import tracker.auth
 import tracker.forms as forms
+
 from . import common as views_common
 
 __all__ = [
@@ -15,19 +17,22 @@ __all__ = [
     'confirm_registration',
 ]
 
+from tracker import settings
+
 
 @never_cache
+@csrf_protect
 def register(request):
-    if request.method == 'POST':
-        form = forms.RegistrationForm(data=request.POST)
-        if form.is_valid():
-            form.save(
-                email_template=tracker.auth.default_registration_template(),
-                request=request,
-            )
-            return views_common.tracker_response(request, 'tracker/register_done.html')
-    else:
-        form = forms.RegistrationForm()
+    form = forms.RegistrationForm(
+        data=request.POST if request.method == 'POST' else None
+    )
+    if form.is_valid():
+        form.save(
+            email_template=tracker.auth.default_registration_template(),
+            from_email=settings.TRACKER_REGISTRATION_FROM_EMAIL,
+            request=request,
+        )
+        return views_common.tracker_response(request, 'tracker/register_done.html')
 
     return views_common.tracker_response(
         request, 'tracker/register.html', {'form': form}
@@ -72,12 +77,18 @@ def confirm_registration(request, uidb64, token):
                     user=user,
                     token=session_token,
                     token_generator=token_generator,
-                    initial={'userid': uid, 'username': user.username,},
+                    initial={
+                        'userid': uid,
+                        'username': user.username,
+                    },
                 )
             return views_common.tracker_response(
                 request,
                 'tracker/confirm_registration.html',
-                {'formuser': user, 'form': form,},
+                {
+                    'formuser': user,
+                    'form': form,
+                },
             )
     else:
         if token_generator.check_token(user, token):

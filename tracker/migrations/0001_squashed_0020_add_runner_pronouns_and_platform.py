@@ -42,8 +42,8 @@ class Migration(migrations.Migration):
                 ('istarget', models.BooleanField(default=False, help_text=b"Set this if this bid is a 'target' for donations (bottom level choice or challenge)", verbose_name='Target')),
                 ('allowuseroptions', models.BooleanField(default=False, help_text='If set, this will allow donors to specify their own options on the donate page (pending moderator approval)', verbose_name='Allow User Options')),
                 ('revealedtime', models.DateTimeField(blank=True, null=True, verbose_name='Revealed Time')),
-                ('total', models.DecimalField(decimal_places=2, default=Decimal('0.00'), editable=False, max_digits=20)),
-                ('count', models.IntegerField(editable=False)),
+                ('total', models.DecimalField(decimal_places=2, default=Decimal('0.00'), editable=False, max_digits=20, help_text='The total amount donated for this bid, or any children')),
+                ('count', models.IntegerField(editable=False, help_text='The number of donations that have been applied towards this bid or any children (not computed for chained bids)')),
                 ('lft', models.PositiveIntegerField(db_index=True, editable=False)),
                 ('rght', models.PositiveIntegerField(db_index=True, editable=False)),
                 ('tree_id', models.PositiveIntegerField(db_index=True, editable=False)),
@@ -282,7 +282,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('pendingcount', models.IntegerField(default=1, help_text='The number of pending wins this donor has on this prize.', validators=[tracker.validators.positive], verbose_name='Pending Count')),
-                ('acceptcount', models.IntegerField(default=0, help_text='The number of copied this winner has won and accepted.', validators=[tracker.validators.positive], verbose_name='Accept Count')),
+                ('acceptcount', models.IntegerField(default=0, help_text='The number of copies this winner has won and accepted.', validators=[tracker.validators.positive], verbose_name='Accept Count')),
                 ('declinecount', models.IntegerField(default=0, help_text='The number of declines this donor has put towards this prize. Set it to the max prize multi win amount to prevent this donor from being entered from future drawings.', validators=[tracker.validators.positive], verbose_name='Decline Count')),
                 ('sumcount', models.IntegerField(default=1, editable=False, help_text='The total number of prize instances associated with this winner', validators=[tracker.validators.positive], verbose_name='Sum Counts')),
                 ('emailsent', models.BooleanField(default=False, verbose_name='Notification Email Sent')),
@@ -549,7 +549,8 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='speedrun',
             name='deprecated_runners',
-            field=models.CharField(blank=True, editable=False, max_length=1024, validators=[tracker.models.event.runners_exists], verbose_name='*DEPRECATED* Runners'),
+            field=models.CharField(blank=True, editable=False, max_length=1024, validators=[
+                tracker.validators.runners_exists], verbose_name='*DEPRECATED* Runners'),
         ),
         migrations.AlterUniqueTogether(
             name='speedrun',
@@ -617,7 +618,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='event',
             name='prizeshippedemailtemplate',
-            field=models.ForeignKey(blank=True, default=None, help_text='Email template to use when the aprize has been shipped to its recipient).', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='event_prizeshippedtemplates', to='post_office.EmailTemplate', verbose_name='Prize Shipped Email Template'),
+            field=models.ForeignKey(blank=True, default=None, help_text='Email template to use when the a prize has been shipped to its recipient).', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='event_prizeshippedtemplates', to='post_office.EmailTemplate', verbose_name='Prize Shipped Email Template'),
         ),
         migrations.AddField(
             model_name='event',

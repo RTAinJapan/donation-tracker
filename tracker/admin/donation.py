@@ -1,96 +1,76 @@
-from datetime import datetime, timedelta
+import datetime
 
-from django.conf import settings
-from django.conf.urls import url
-from django.contrib.admin import register
+from django.contrib import admin, messages
 from django.contrib.auth.decorators import permission_required
-from django.http import HttpResponseRedirect
+from django.db.models import Q
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
-from django.urls import reverse
+from django.urls import path, reverse
 from django.utils.html import format_html
 
-from tracker import search_filters, forms, logutil, viewutil, models
+from tracker import forms, logutil, models, search_filters, settings, util, viewutil
+
 from .filters import DonationListFilter
-from .forms import DonationForm, DonorForm
 from .inlines import DonationBidInline
+from .tag import AbstractTagAdmin
 from .util import (
     CustomModelAdmin,
+    EventArchivedMixin,
+    EventReadOnlyMixin,
+    RelatedUserMixin,
     mass_assign_action,
 )
 
 
-@register(models.Donation)
-class DonationAdmin(CustomModelAdmin):
-    class Media:
-        css = {'all': ('admin/donation.css',)}
-
-    form = DonationForm
+@admin.register(models.Donation)
+class DonationAdmin(EventArchivedMixin, CustomModelAdmin):
+    autocomplete_fields = ['event', 'donor', 'groups']
     list_display = (
         'id',
         'visible_donor_name',
         'amount',
         'comment',
-        'commentlanguage',
         'timereceived',
         'event',
         'domain',
         'transactionstate',
-        'bidstate',
         'readstate',
         'commentstate',
     )
-    list_editable = ('transactionstate', 'bidstate', 'readstate', 'commentstate')
-    search_fields_base = ('donor__alias', 'amount', 'comment', 'modcomment')
+    search_fields = (
+        'donor__alias',
+        'requestedalias',
+        'amount',
+        'comment',
+        'modcomment',
+    )
     list_filter = (
         'event',
         'transactionstate',
         'readstate',
         'commentstate',
-        'bidstate',
-        'commentlanguage',
         DonationListFilter,
     )
-    readonly_fields = ['domainId']
+    readonly_fields = ['cleared_at', 'domainId', 'ipns_', 'paypal_signature']
     inlines = (DonationBidInline,)
-    fieldsets = [
-        (None, {'fields': ('donor', 'event', 'timereceived')}),
-        ('Comment State', {'fields': ('comment', 'modcomment')}),
-        (
-            'Donation State',
-            {
-                'fields': (
-                    (
-                        'transactionstate',
-                        'bidstate',
-                        'readstate',
-                        'commentstate',
-                        'pinned',
-                    ),
-                )
-            },
-        ),
-        ('Financial', {'fields': (('amount', 'fee', 'currency', 'testdonation'),)}),
-        (
-            'Extra Donor Info',
-            {
-                'fields': (
-                    (
-                        'requestedvisibility',
-                        'requestedalias',
-                        'requestedemail',
-                        'requestedsolicitemail',
-                    ),
-                )
-            },
-        ),
-        ('Other', {'fields': (('domain', 'domainId'),)}),
-    ]
 
     def visible_donor_name(self, obj):
         if obj.donor:
-            return obj.donor.visible_name()
+            return obj.donor.visible_name
         else:
             return None
+
+    @admin.display(description='PayPal IPNs')
+    def ipns_(self, obj):
+        return format_html(
+            '<a href="{u}?donation={id}">View</a>',
+            u=(
+                reverse(
+                    'admin:ipn_paypalipn_changelist',
+                )
+            ),
+            id=obj.id,
+        )
 
     def set_readstate_ready(self, request, queryset):
         mass_assign_action(self, request, queryset, 'readstate', 'READY')
@@ -123,7 +103,7 @@ class DonationAdmin(CustomModelAdmin):
             donor=None,
             domain='PAYPAL',
             transactionstate='PENDING',
-            timereceived__lte=datetime.utcnow() - timedelta(hours=8),
+            timereceived__lte=util.utcnow() - datetime.timedelta(hours=8),
         ):
             for bid in donation.bids.all():
                 bid.delete()
@@ -143,7 +123,7 @@ class DonationAdmin(CustomModelAdmin):
 
         queryset = queryset.filter(transactionstate='COMPLETED')
         for donation in queryset:
-            if getattr(settings, 'HAS_CELERY', False):
+            if settings.TRACKER_HAS_CELERY:
                 tasks.post_donation_to_postbacks.delay(donation.id)
             else:
                 tasks.post_donation_to_postbacks(donation.id)
@@ -151,35 +131,98 @@ class DonationAdmin(CustomModelAdmin):
 
     send_donation_postbacks.short_description = 'Send postbacks.'
 
+    def rescan_ipns(self, request, queryset):
+        from paypal.standard.ipn.models import PayPalIPN
+
+        from tracker import paypalutil
+
+        excluded = queryset.exclude(domain='PAYPAL')
+        queryset = queryset.filter(domain='PAYPAL')
+
+        for d in queryset.filter():
+            for ipn in PayPalIPN.objects.filter(
+                Q(
+                    custom__startswith=f'{settings.TRACKER_PAYPAL_SIGNATURE_PREFIX}:{d.id}:'
+                )
+                | Q(custom__startswith=f'{d.id}:')
+                | Q(txn_id=d.domainId)
+            ):
+                if d == paypalutil.get_ipn_donation(ipn):
+                    d.ipns.add(ipn)
+        self.message_user(request, f'Scanned {queryset.count()} donations.')
+        if excluded.count():
+            self.message_user(
+                request,
+                f'Skipped {excluded.count()} non-PayPal donations.',
+                level=messages.WARNING,
+            )
+
+    rescan_ipns.short_description = 'Rescan IPNs.'
+
     def get_list_display(self, request):
-        ret = list(self.list_display)
+        list_display = list(super().get_list_display(request))
         if not request.user.has_perm('tracker.delete_all_donations'):
-            ret.remove('transactionstate')
-        return ret
+            list_display.remove('transactionstate')
+        return tuple(list_display)
+
+    def get_list_filter(self, request):
+        list_filter = list(super().get_list_filter(request))
+        if not request.user.has_perm('tracker.view_pending_donation'):
+            list_filter.remove('transactionstate')
+        return tuple(list_filter)
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if obj:
+            if 'commentstate' in form.base_fields:
+                if obj.comment:
+                    form.base_fields['commentstate'].choices = [
+                        c
+                        for c in form.base_fields['commentstate'].choices
+                        if c[0] != 'ABSENT'
+                    ]
+            if 'readstate' in form.base_fields:
+                if obj.event.screening_mode == 'host_only':
+                    form.base_fields['readstate'].choices = [
+                        c
+                        for c in form.base_fields['readstate'].choices
+                        if c[0] not in ('PENDING', 'FLAGGED')
+                    ]
+                elif obj.event.screening_mode == 'one_pass':
+                    form.base_fields['readstate'].choices = [
+                        c
+                        for c in form.base_fields['readstate'].choices
+                        if c[0] != 'FLAGGED'
+                    ]
+                if (
+                    not obj.user_can_send_to_reader(request.user)
+                    and obj.readstate != 'READY'
+                ):
+                    form.base_fields['readstate'].choices = [
+                        c
+                        for c in form.base_fields['readstate'].choices
+                        if c[0] != 'READY'
+                    ]
+        return form
 
     def get_readonly_fields(self, request, obj=None):
         perm = request.user.has_perm('tracker.delete_all_donations')
-        # TODO: super?
-        ret = list(self.readonly_fields)
+        readonly_fields = tuple(super().get_readonly_fields(request, obj))
         if not perm:
-            ret.append('domain')
-            ret.append('fee')
-            ret.append('transactionstate')
-            ret.append('testdonation')
+            readonly_fields += ('domain', 'fee', 'transactionstate', 'testdonation')
             if obj and obj.domain != 'LOCAL':
-                ret.append('donor')
-                ret.append('event')
-                ret.append('timereceived')
-                ret.append('amount')
-                ret.append('currency')
-        return ret
-
-    def has_change_permission(self, request, obj=None):
-        return super(DonationAdmin, self).has_change_permission(request, obj) and (
-            obj is None
-            or request.user.has_perm('tracker.can_edit_locked_events')
-            or not obj.event.locked
-        )
+                readonly_fields += (
+                    'donor',
+                    'event',
+                    'timereceived',
+                    'amount',
+                    'currency',
+                )
+        if not obj:
+            readonly_fields += ('transactionstate', 'readstate', 'commentstate')
+        elif obj.comment == '':
+            readonly_fields += ('commentstate',)
+        return readonly_fields
 
     def has_delete_permission(self, request, obj=None):
         return super(DonationAdmin, self).has_delete_permission(request, obj) and (
@@ -189,20 +232,63 @@ class DonationAdmin(CustomModelAdmin):
         )
 
     def get_search_fields(self, request):
-        search_fields = list(self.search_fields_base)
+        search_fields = tuple(super().get_search_fields(request))
         if request.user.has_perm('tracker.view_emails'):
-            search_fields += ['donor__email', 'donor__paypalemail']
-        if request.user.has_perm('tracker.view_usernames'):
-            search_fields += ['donor__firstname', 'donor__lastname']
+            search_fields += ('donor__email', 'donor__paypalemail')
+        if request.user.has_perm('tracker.view_full_names'):
+            search_fields += ('donor__firstname', 'donor__lastname')
         return search_fields
 
     def get_queryset(self, request):
         params = {}
-        if not request.user.has_perm('tracker.can_edit_locked_events'):
-            params['locked'] = False
         if request.user.has_perm('tracker.view_pending_donation'):
             params['feed'] = 'all'
         return search_filters.run_model_query('donation', params, user=request.user)
+
+    def get_fieldsets(self, request, obj=None):
+        other_fields = ('domain', 'domainId')
+        if (
+            request.user.has_perm('ipn.view_paypalipn')
+            and obj
+            and obj.domain == 'PAYPAL'
+        ):
+            other_fields += ('ipns_', 'paypal_signature')
+
+        fieldsets = [
+            (None, {'fields': ('donor', 'event', 'timereceived', 'cleared_at')}),
+            ('Comment State', {'fields': ('comment', 'modcomment')}),
+            (
+                'Donation State',
+                {
+                    'fields': (
+                        (
+                            'transactionstate',
+                            'readstate',
+                            'commentstate',
+                            'pinned',
+                        ),
+                        'groups',
+                    )
+                },
+            ),
+            ('Financial', {'fields': (('amount', 'fee', 'currency', 'testdonation'),)}),
+            (
+                'Extra Donor Info',
+                {
+                    'fields': (
+                        (
+                            'requestedvisibility',
+                            'requestedalias',
+                            'requestedemail',
+                            'requestedsolicitemail',
+                        ),
+                    )
+                },
+            ),
+            ('Other', {'fields': (other_fields,)}),
+        ]
+
+        return fieldsets
 
     actions = [
         set_readstate_ready,
@@ -212,25 +298,91 @@ class DonationAdmin(CustomModelAdmin):
         set_commentstate_denied,
         cleanup_orphaned_donations,
         send_donation_postbacks,
+        rescan_ipns,
     ]
 
     def get_actions(self, request):
+        if not self.has_change_permission(request):
+            return {}
         actions = super(DonationAdmin, self).get_actions(request)
-        if (
-            not request.user.has_perm('tracker.delete_all_donations')
-            and 'delete_selected' in actions
-        ):
-            del actions['delete_selected']
+        if not request.user.has_perm('tracker.delete_all_donations'):
+            actions.pop('delete_selected', None)
+        if not self.has_delete_permission(request):
+            actions.pop('cleanup_orphaned_donations', None)
+        if not request.user.has_perm('ipn.view_paypalipn'):
+            actions.pop('rescan_ipns', None)
         return actions
 
+    def process_donations_view(self, request):
+        events = models.Event.objects.filter(allow_donations=True)
+        if events.count() == 0:
+            return HttpResponse('No active events.', status=404)
+        elif events.count() == 1:
+            return HttpResponseRedirect(
+                reverse(
+                    'admin:tracker_ui',
+                    kwargs={'extra': f'v2/{events.first().pk}/processing/donations'},
+                )
+            )
+        urls = ''.join(
+            format_html(
+                "<a href='{0}'>{1}</a><br/>",
+                reverse(
+                    'admin:tracker_ui',
+                    kwargs={'extra': f'v2/{e.pk}/processing/donations'},
+                ),
+                e.name,
+            )
+            for e in events
+        )
+        return HttpResponse(f"<html><body>{urls}</body></html>")
 
-@register(models.Donor)
-class DonorAdmin(CustomModelAdmin):
-    form = DonorForm
+    def read_donations_view(self, request):
+        events = models.Event.objects.filter(allow_donations=True)
+        if events.count() == 0:
+            return HttpResponse('No active events.', status=404)
+        elif events.count() == 1:
+            return HttpResponseRedirect(
+                reverse(
+                    'admin:tracker_ui',
+                    kwargs={'extra': f'v2/{events.first().pk}/processing/read'},
+                )
+            )
+        urls = ''.join(
+            format_html(
+                "<a href='{0}'>{1}</a><br/>",
+                reverse(
+                    'admin:tracker_ui',
+                    kwargs={'extra': f'v2/{e.pk}/processing/read'},
+                ),
+                e.name,
+            )
+            for e in events
+        )
+        return HttpResponse(f"<html><body>{urls}</body></html>")
+
+    def get_urls(self):
+        return super().get_urls() + [
+            path(
+                'process_donations',
+                self.admin_site.admin_view(self.process_donations_view),
+                name='process_donations',
+            ),
+            path(
+                'read_donations',
+                self.admin_site.admin_view(self.read_donations_view),
+                name='read_donations',
+            ),
+        ]
+
+
+@admin.register(models.Donor)
+class DonorAdmin(RelatedUserMixin, CustomModelAdmin):
+    autocomplete_fields = ('user', 'addresscountry')
     search_fields = ('email', 'paypalemail', 'alias', 'firstname', 'lastname')
-    list_filter = ('donation__event', 'visibility')
+    list_filter = ('donation__event', 'visibility', 'ineligible')
     readonly_fields = ('visible_name', 'donations', 'full_alias')
-    list_display = ('__str__', 'visible_name', 'full_alias', 'visibility')
+    list_display = ('__str__', 'visible_name', 'full_alias', 'visibility', 'ineligible')
     fieldsets = [
         (
             None,
@@ -238,6 +390,7 @@ class DonorAdmin(CustomModelAdmin):
                 'fields': [
                     'email',
                     'alias',
+                    'ineligible',
                     'full_alias',
                     'firstname',
                     'lastname',
@@ -266,6 +419,22 @@ class DonorAdmin(CustomModelAdmin):
         ),
     ]
 
+    def get_search_fields(self, request):
+        search_fields = list(super().get_search_fields(request))
+        if not request.user.has_perm('tracker.view_emails'):
+            search_fields.remove('email')
+            search_fields.remove('paypalemail')
+        if not request.user.has_perm('tracker.view_full_names'):
+            search_fields.remove('firstname')
+            search_fields.remove('lastname')
+        return tuple(search_fields)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = tuple(super().get_readonly_fields(request, obj))
+        if not request.user.has_perm('tracker.can_search_for_user'):
+            readonly_fields += ('user',)
+        return readonly_fields
+
     def donations(self, instance):
         if instance.id is not None:
             return format_html(
@@ -278,7 +447,7 @@ class DonorAdmin(CustomModelAdmin):
 
     def get_urls(self):
         return super(DonorAdmin, self).get_urls() + [
-            url(
+            path(
                 'merge_donors',
                 self.admin_site.admin_view(self.merge_donors_view),
                 name='merge_donors',
@@ -323,8 +492,60 @@ class DonorAdmin(CustomModelAdmin):
     actions = [merge_donors]
 
 
-@register(models.Milestone)
-class MilestoneAdmin(CustomModelAdmin):
-    search_fields = ('event', 'name', 'description', 'short_description')
+@admin.register(models.Milestone)
+class MilestoneAdmin(EventArchivedMixin, EventReadOnlyMixin, CustomModelAdmin):
+    autocomplete_fields = ('event', 'run')
+    search_fields = ('name', 'description', 'short_description')
     list_filter = ('event',)
-    list_display = ('name', 'event', 'amount', 'visible')
+    list_display = ('name', 'event', 'start', 'amount', 'visible')
+
+
+@admin.register(models.DonorCache)
+class DonorCacheAdmin(admin.ModelAdmin):
+    list_display = [
+        '__str__',
+        'event',
+        'donor',
+        'currency',
+        'donation_total',
+        'donation_count',
+    ]
+    list_filter = ['event', 'currency']
+    search_fields = [f'donor__{f}' for f in DonorAdmin.search_fields]
+    readonly_fields = [
+        'donation_total',
+        'donation_count',
+        'donation_avg',
+        'donation_max',
+        'donation_med',
+    ]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('event', 'donor')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm('tracker.view_donor') or request.user.has_perm(
+            'tracker.view_donor_cache'
+        )
+
+    def get_search_fields(self, request):
+        search_fields = list(super().get_search_fields(request))
+        if not request.user.has_perm('tracker.view_emails'):
+            search_fields.remove('donor__email')
+            search_fields.remove('donor__paypalemail')
+        if not request.user.has_perm('tracker.view_full_names'):
+            search_fields.remove('donor__firstname')
+            search_fields.remove('donor__lastname')
+        return tuple(search_fields)
+
+
+admin.site.register(models.DonationGroup, AbstractTagAdmin)

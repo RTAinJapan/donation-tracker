@@ -24,8 +24,14 @@
 				{% trans "Name" %}
 			</th>
 			<th>
-				{% trans "Players" %}
+				{% trans "Runners" %}
 			</th>
+      <th>
+        {% trans "Hosts" %}
+      </th>
+      <th>
+        {% trans "Commentators" %}
+      </th>
 			<th>
 				{% trans "Description" %}
 			</th>
@@ -33,7 +39,7 @@
 				{% trans "Start Time" %}
 			</th>
 			<th>
-				{% trans "End Time" %}
+				{% trans "Run Time" %}
 			</th>
 			<th>
 				{% trans "Bid Wars" %}
@@ -46,16 +52,22 @@
 				<a href="{% url 'tracker:run' pk=run.pk %}">{{ run.name_with_category }}</a>
 			</td>
 			<td>
-				{{ run.deprecated_runners }}
+        {{ run.runners_text }}
+			</td>
+			<td>
+        {{ run.hosts_text }}
+			</td>
+			<td>
+        {{ run.commentators_text }}
 			</td>
 			<td>
 				{{ run.description|forumfilter }}
 			</td>
-			<td class="datetime">
-				{{ run.starttime|date:"DATETIME_FORMAT" }}
+			<td class="datetime {% if run.anchor_time %}anchored{% endif %}" data-epoch="{{ run.starttime|date:"U" }}">
+				{{ run.starttime|date:"c" }}
 			</td>
-			<td class="datetime">
-				{{ run.endtime|date:"DATETIME_FORMAT" }}
+			<td>
+				{{ run.run_time }}
 			</td>
 			{% autoescape off %}
 			<td>

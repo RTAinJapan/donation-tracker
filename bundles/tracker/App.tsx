@@ -1,25 +1,35 @@
-import * as React from 'react';
-import { Route, RouteComponentProps, Router, Switch } from 'react-router-dom';
+import React from 'react';
+import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 
 import { useConstants } from '@common/Constants';
+import { useTrackerInit } from '@public/apiv2/hooks';
+
+import Donate from '@tracker/donation/components/Donate';
+import PrizeDetail from '@tracker/prizes/components/PrizeDetail';
+import Prizes from '@tracker/prizes/components/Prizes';
 
 import { AnalyticsEvent, setAnalyticsURL, track } from './analytics/Analytics';
-import DonateInitializer from './donation/components/DonateInitializer';
-import EventRouter from './events/components/EventRouter';
 import NotFound from './router/components/NotFound';
-import { createTrackerHistory, Routes } from './router/RouterUtils';
-import { setAPIRoot } from './Endpoints';
 
-const App = (props: React.ComponentProps<typeof DonateInitializer>) => {
-  const history = React.useMemo(() => createTrackerHistory(props.ROOT_PATH), [props.ROOT_PATH]);
-  const { ANALYTICS_URL, API_ROOT } = useConstants();
+function PrizeRoute() {
+  const { prizeId } = useParams();
+  return <PrizeDetail prizeId={+prizeId!} />;
+}
+
+function DonateRoute() {
+  return <Donate />;
+}
+
+const App = () => {
+  const { ANALYTICS_URL, SWEEPSTAKES_URL, ROOT_PATH } = useConstants();
   const [ready, setReady] = React.useState(false);
 
-  React.useEffect(() => {
-    setAPIRoot(API_ROOT);
+  useTrackerInit();
+
+  React.useLayoutEffect(() => {
     setAnalyticsURL(ANALYTICS_URL);
     setReady(true);
-  }, [API_ROOT, ANALYTICS_URL]);
+  }, [ANALYTICS_URL]);
 
   React.useLayoutEffect(() => {
     track(AnalyticsEvent.TRACKER_APP_LOADED, {
@@ -30,19 +40,17 @@ const App = (props: React.ComponentProps<typeof DonateInitializer>) => {
   return (
     <>
       {ready && (
-        <Router history={history}>
-          <Switch>
-            {/* TODO: Remove `EVENT_DONATE` from here once it gets normalized */}
-            <Route path={[Routes.EVENT_BASE(':eventId'), Routes.EVENT_DONATE(':eventId')]}>
-              {({ match }: RouteComponentProps<{ eventId: string }>) => {
-                // This has to be done as a custom child to pass through DonateInitializerProps
-                const { eventId } = match.params;
-                return <EventRouter {...props} eventId={eventId} />;
-              }}
+        <BrowserRouter basename={ROOT_PATH}>
+          <Routes>
+            <Route path="events/:eventId/">
+              {SWEEPSTAKES_URL && <Route path="prizes" element={<Prizes />} />}
+              {SWEEPSTAKES_URL && <Route path="prizes/:prizeId" element={<PrizeRoute />} />}
+              <Route path="donate" element={<DonateRoute />} />
+              <Route index element={<NotFound />} />
             </Route>
-            <NotFound />
-          </Switch>
-        </Router>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
       )}
     </>
   );

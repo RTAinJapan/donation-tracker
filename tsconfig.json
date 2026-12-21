@@ -4,8 +4,11 @@
     "allowSyntheticDefaultImports": true,
     "checkJs": false,
     "jsx": "preserve",
-    "module": "commonjs",
+    "module": "esnext",
+    "moduleResolution": "bundler",
     "noEmit": true,
+    "noErrorTruncation": true,
+    "skipLibCheck": true,
     "sourceMap": true,
     "strict": true,
     "target": "esnext",
@@ -14,10 +17,16 @@
     "paths": {
       "@admin/*": ["./admin/*"],
       "@common/*": ["./common/*"],
+      "@processing/*": ["./processing/*"],
       "@public/*": ["./public/*"],
+      "@spec/*": ["../spec/*"],
       "@tracker/*": ["./tracker/*"],
       "@uikit/*": ["./uikit/*"]
     }
   },
-  "include": ["./bundles/**/*"]
+  "include": [
+    "./bundles/**/*",
+    "./tests/snapshots/check.ts",
+    "declarations.d.ts"
+  ]
 }

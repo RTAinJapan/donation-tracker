@@ -20,7 +20,13 @@
                 {% trans "Name" %}
             </th>
             <th>
-                {% trans "Players" %}
+              {% trans "Runners" %}
+            </th>
+            <th>
+              {% trans "Hosts" %}
+            </th>
+            <th>
+              {% trans "Commentators" %}
             </th>
             <th>
                 {% trans "Description" %}
@@ -29,13 +35,16 @@
                 {% trans "Start Time" %}
             </th>
             <th>
-                {% trans "End Time" %}
+                {% trans "Run Time" %}
+            </th>
+            <th>
+                {% trans "Setup Time" %}
             </th>
             <th>
                 {% trans "Bid Wars" %}
             </th>
             <th>
-                {% trans "Host" %}
+                {% trans "Onsite" %}
             </th>
         </tr>
         </thead>
@@ -43,9 +52,16 @@
             <tr class="small">
                 <td>
                     <a href="{% url 'tracker:run' pk=run.id %}">{{ run.name_with_category|title }}</a>
+                    {% if run.admin_url %}<a href="{{ run.admin_url }}">✏️</a>{% endif %}
                 </td>
                 <td>
-                    {{ run.deprecated_runners }}
+                  {{ run.runners_text }}
+                </td>
+                <td>
+                  {{ run.hosts_text }}
+                </td>
+                <td>
+                  {{ run.commentators_text }}
                 </td>
                 <td>
                     {{ run.description|forumfilter }}
@@ -53,22 +69,26 @@
                 <td class="datetime">
                      {{ run.starttime|date:"c" }}
                 </td>
-                <td class="datetime">
-                    {{ run.endtime|date:"c" }}
+                <td>
+                    {{ run.run_time }}
+                </td>
+                <td>
+                    {{ run.setup_time }}
                 </td>
                 <td>
                     {% if run.hasbids %}<b>{% trans "Yes" %}</b>{% else %}{% trans "No" %}{% endif %}
                 </td>
                 <td>
-                    {% if run.host %}{{ run.host.name }}{% endif %}
+                    {{ run.onsite|title }}
                 </td>
             </tr>
             {% for interstitial in run.interstitials %}
                 <tr class="small">
-                    <td colspan="5">
+                    <td colspan="6">
                         {{ interstitial }}
+                        {% if interstitial.admin_url %}<a href="{{ interstitial.admin_url }}">✏️</a>{% endif %}
                     </td>
-                    <td colspan="2">
+                    <td colspan="4">
                         {{ interstitial.length }}
                     </td>
                 </tr>

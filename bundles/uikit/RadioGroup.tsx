@@ -1,5 +1,5 @@
-import * as React from 'react';
-import classNames from 'classnames';
+import React from 'react';
+import cn from 'classnames';
 
 import styles from './RadioGroup.mod.css';
 
@@ -24,25 +24,25 @@ const RadioItem = (props: RadioItemProps) => {
   const { option, selected, onSelect } = props;
 
   const handleClick = React.useCallback(
-    e => {
+    (e: React.MouseEvent) => {
       e.preventDefault();
-      onSelect != null && onSelect(option.value);
+      onSelect?.(option.value);
     },
     [option.value, onSelect],
   );
 
   return (
-    <button className={classNames(styles.radioItem, { [styles.selectedItem]: selected })} onClick={handleClick}>
+    <button className={cn(styles.radioItem, { [styles.selectedItem]: selected })} onClick={handleClick}>
       {option.name}
     </button>
   );
 };
 
 type RadioGroupProps = {
-  look?: typeof RadioGroupLooks[keyof typeof RadioGroupLooks];
+  look?: (typeof RadioGroupLooks)[keyof typeof RadioGroupLooks];
   options: any[];
   value: any;
-  className?: string;
+  className?: cn.Argument;
   children?: (props: RadioItemProps) => React.ReactElement;
   onChange?: (value: any) => void;
 };
@@ -51,14 +51,14 @@ const RadioGroup = (props: RadioGroupProps) => {
   const { options, value, look = RadioGroupLooks.INLINE, onChange, children: Option = RadioItem, className } = props;
 
   const handleClick = React.useCallback(
-    value => {
-      onChange != null && onChange(value);
+    (value: any) => {
+      onChange?.(value);
     },
     [onChange],
   );
 
   return (
-    <div className={classNames(look, className)}>
+    <div className={cn(look, className)}>
       {options.map(option => (
         <Option option={option} key={option.value} selected={value === option.value} onSelect={handleClick} />
       ))}

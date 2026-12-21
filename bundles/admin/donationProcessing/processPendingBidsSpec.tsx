@@ -1,105 +1,157 @@
 import React from 'react';
-import { mount } from 'enzyme';
-import fetchMock from 'fetch-mock';
+import MockAdapter from 'axios-mock-adapter';
 import { Provider } from 'react-redux';
-import { Route, StaticRouter } from 'react-router';
-import configureMockStore from 'redux-mock-store';
-import thunk from 'redux-thunk';
+import { Route, Routes } from 'react-router-dom';
+import { StaticRouter } from 'react-router-dom/server';
+import { act, cleanup, render, waitForElementToBeRemoved, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-import Endpoints from '@tracker/Endpoints';
+import { findChildInTree, Me } from '@public/apiv2/APITypes';
+import Endpoints from '@public/apiv2/Endpoints';
+import HTTPUtils from '@public/apiv2/HTTPUtils';
+import { setRoot } from '@public/apiv2/reducers/apiRoot';
+import { trackerApi } from '@public/apiv2/reducers/trackerApi';
+import { BidQuery } from '@public/apiv2/reducers/trackerBaseApi';
+import { store } from '@public/apiv2/Store';
+
+import { getFixtureMixedBidsTree } from '@spec/fixtures/bid';
+import { getFixturePagedEvent } from '@spec/fixtures/event';
+import { waitForSpinner } from '@spec/helpers/rtl';
 
 import ProcessPendingBids from './processPendingBids';
 
-const mockStore = configureMockStore([thunk]);
-
 describe('ProcessPendingBids', () => {
-  let store: ReturnType<typeof mockStore>;
   let subject: ReturnType<typeof render>;
-  const eventId = 1;
+  let eventId: number | '@all' = 1;
 
-  beforeEach(() => {
-    fetchMock.restore();
+  let mock: MockAdapter;
+  let me: Me;
+
+  function params(): BidQuery {
+    return { urlParams: { ...(eventId === '@all' ? {} : { eventId }), feed: 'pending' } };
+  }
+
+  function actualParams() {
+    expect(typeof params().urlParams).not.toBe('number');
+    // @ts-expect-error I AM NOT A NUMBER
+    const { tree, ...urlParams } = params().urlParams;
+    expect(tree).toBeUndefined();
+    return { urlParams };
+  }
+
+  function treeParams(params: BidQuery['urlParams']) {
+    if (typeof params === 'number') {
+      return { eventId: params, tree: true };
+    } else {
+      return {
+        ...params,
+        tree: true,
+      };
+    }
+  }
+
+  beforeAll(() => {
+    mock = new MockAdapter(HTTPUtils.getInstance(), { onNoMatch: 'throwException' });
   });
 
-  it('loads bids on mount', () => {
-    render({});
-    expect(store.getActions()).toContain(
-      jasmine.objectContaining({ type: 'MODEL_STATUS_LOADING', model: 'bidtarget' }),
-    );
+  beforeEach(() => {
+    eventId = 1;
+    store.dispatch(setRoot({ root: '//testserver/', limit: 500, csrfToken: 'deadbeef' }));
+    mock.reset();
+    me = {
+      username: 'test',
+      staff: true,
+      superuser: false,
+      permissions: [],
+    };
+    mock.onGet('//testserver/' + Endpoints.ME).reply(() => [200, me]);
+    mock.onGet('//testserver/' + Endpoints.EVENTS).reply(200, getFixturePagedEvent());
+    mock.onGet('//testserver/' + Endpoints.BIDS(treeParams(params().urlParams))).reply(200, getFixtureMixedBidsTree());
+  });
+
+  afterAll(() => {
+    mock.restore();
+  });
+
+  it('loads bids on mount', async () => {
+    await renderComponent();
+    expect(trackerApi.util.selectCachedArgsForQuery(store.getState(), 'bidTree')).toContain(actualParams());
   });
 
   describe('when the bids have loaded', () => {
-    beforeEach(() => {
-      subject = render({
-        models: {
-          bid: [
-            {
-              pk: 123,
-              name: 'Unapproved',
-              parent: 122,
-            },
-            {
-              pk: 122,
-              public: 'Naming Incentive',
-              option_max_length: 12,
-            },
-          ],
-        },
-      });
-      subject.update();
+    beforeEach(async () => {
+      await renderComponent();
     });
 
     it('displays the bid/parent info', () => {
-      expect(subject.findWhere(td => td.text() === 'Unapproved')).toExist();
-      expect(subject.findWhere(td => td.text().includes('Naming Incentive'))).toExist();
-      expect(subject.findWhere(td => td.text().includes('Max Option Length: 12'))).toExist();
+      expect(subject.getByText('Unapproved')).not.toBeNull();
+      expect(subject.getByText(text => text.includes('Naming Incentive'))).not.toBeNull();
+      expect(subject.getByText(text => text.includes('Max Option Length: 12'))).not.toBeNull();
     });
 
-    it('has a button to approve', () => {
-      fetchMock.postOnce(
-        Endpoints.EDIT,
-        {
-          body: [],
-        },
-        {
-          functionMatcher: (url, request) => {
-            return request.body === 'id=123&state=OPENED&type=bid';
-          },
-        },
-      );
-      subject.findWhere(b => b.type() === 'button' && b.text() === 'Accept').simulate('click');
-      expect(fetchMock.done()).toBe(true);
+    it('does not show accept or deny with no user permissions', () => {
+      expect(subject.queryByText('Accept')).toBeNull();
+      expect(subject.queryByText('Deny')).toBeNull();
     });
 
-    it('has a button to deny', () => {
-      fetchMock.postOnce(
-        Endpoints.EDIT,
-        {
-          body: [],
-        },
-        {
-          functionMatcher: (url, request) => {
-            return request.body === 'id=123&state=DENIED&type=bid';
-          },
-        },
-      );
-      subject.findWhere(b => b.type() === 'button' && b.text() === 'Deny').simulate('click');
-      expect(fetchMock.done()).toBe(true);
+    describe('when the user has permission', () => {
+      let bidId: number;
+      beforeEach(async () => {
+        me.permissions = ['tracker.approve_bid'];
+        await renderComponent();
+        const tree = trackerApi.endpoints.bidTree.select(actualParams())(store.getState()).data;
+        expect(tree).withContext('tree did not exist').toBeDefined();
+        const pendingId = findChildInTree(tree ?? [], o => o.state === 'PENDING')?.id;
+        expect(pendingId).withContext('pending child could not be found').toBeDefined();
+        bidId = pendingId ?? 0;
+      });
+
+      it('has a button to approve', async () => {
+        const row = within(subject.getByTestId(`bid-${bidId}`));
+        mock.onPatch(Endpoints.APPROVE_BID(bidId)).replyOnce(200, {});
+        expect(row.getByText(/Pending/)).not.toBeNull();
+        userEvent.click(row.getByText('Accept'));
+        expect(mock.history.patch.length).toEqual(1);
+        await waitForElementToBeRemoved(() => subject.queryByTestId('state-SAVING'));
+        expect(row.queryByText(/Pending/)).toBeNull();
+        expect(row.getByText(/Accepted/)).not.toBeNull();
+      });
+
+      it('has a button to deny', async () => {
+        const row = within(subject.getByTestId(`bid-${bidId}`));
+        mock.onPatch(Endpoints.DENY_BID(bidId)).replyOnce(200, {});
+        expect(row.getByText(/Pending/)).not.toBeNull();
+        userEvent.click(row.getByText('Deny'));
+        expect(mock.history.patch.length).toEqual(1);
+        await waitForElementToBeRemoved(() => subject.queryByTestId('state-SAVING'));
+        expect(row.queryByText(/Pending/)).toBeNull();
+        expect(row.getByText(/Denied/)).not.toBeNull();
+      });
     });
   });
 
-  function render(storeState: any) {
-    store = mockStore({
-      models: { ...storeState.models },
-      singletons: { ...storeState.singletons },
-      status: { ...storeState.status },
+  it('supports "@all" as a quick hack for all events', async () => {
+    eventId = '@all';
+    await renderComponent();
+    expect(trackerApi.util.selectCachedArgsForQuery(store.getState(), 'bidTree')).toContain(params());
+    expect(subject.getByText('All Events')).not.toBeNull();
+  });
+
+  async function renderComponent() {
+    act(() => {
+      store.dispatch(trackerApi.util.resetApiState());
     });
-    return mount(
+    cleanup();
+    subject = render(
       <Provider store={store}>
-        <StaticRouter location={`${eventId}`}>
-          <Route path={':event'} component={ProcessPendingBids} />
+        <StaticRouter location={`/${eventId}`}>
+          <Routes>
+            <Route path="/:eventId" element={<ProcessPendingBids />} />
+          </Routes>
         </StaticRouter>
       </Provider>,
     );
+
+    await waitForSpinner(subject);
   }
 });

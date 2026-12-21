@@ -1,19 +1,31 @@
 import React from 'react';
+import cn from 'classnames';
 
-import { useConstants } from '@common/Constants';
+import './spinner.css';
 
 function Spinner({
   children,
-  imageFile = 'ajax_select/images/loading-indicator.gif',
-  spinning = true,
+  element: Element = 'span',
+  showPartial = false,
+  spinning,
 }: {
   children?: React.ReactNode;
-  imageFile?: string;
-  spinning?: boolean;
+  element?: React.ElementType<React.PropsWithChildren<{ className?: string }>>;
+  showPartial?: boolean;
+  spinning: boolean;
 }) {
-  const { STATIC_URL } = useConstants();
-
-  return spinning ? <img data-test-id="spinner" src={STATIC_URL + imageFile} alt="loading" /> : <>{children}</>;
+  return (
+    <>
+      {spinning ? (
+        <span>
+          <div className="fa fa-spinner tracker__spinner" data-testid="spinner" />
+          {showPartial && <Element className={cn('tracker__spinner--partial')}>{children}</Element>}
+        </span>
+      ) : (
+        children
+      )}
+    </>
+  );
 }
 
 export default Spinner;

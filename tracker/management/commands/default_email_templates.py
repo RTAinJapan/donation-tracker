@@ -1,16 +1,14 @@
 import post_office.models
 
-from tracker import prizemail, auth, commandutil
+from tracker import auth, commandutil, prizemail
 
 _default_templates = {
-    auth.default_password_reset_template_name(): auth.default_password_reset_template(),
     auth.default_registration_template_name(): auth.default_registration_template(),
     auth.default_volunteer_registration_template_name(): auth.default_volunteer_registration_template(),
     prizemail.default_prize_winner_template_name(): prizemail.default_prize_winner_template(),
     prizemail.default_prize_contributor_template_name(): prizemail.default_prize_contributor_template(),
     prizemail.default_prize_winner_accept_template_name(): prizemail.default_prize_winner_accept_template(),
     prizemail.default_prize_shipping_template_name(): prizemail.default_prize_shipping_template(),
-    prizemail.default_activate_prize_handlers_template_name(): prizemail.default_activate_prize_handlers_template(),
 }
 
 

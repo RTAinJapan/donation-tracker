@@ -1,22 +1,15 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% load static %}
 
 {% block title %}
-    {{ event.name }} &mdash; Cancelled
+    {% trans "Cancelled" %}
 {% endblock %}
 
 {% block head %}
-    <link rel="stylesheet" type="text/css" href="{% static 'main.css' %}" />
+    <link rel="stylesheet" type="text/css" href="{% static 'queueindex.css' %}" />
 {% endblock %}
 
 {% block content %}
-    <h2 class="text-center">
-      取引はキャンセルされました。
-      <br />
-      <small>送金は行われておりません。</small>
-    </h2>
-{% endblock %}
-
-{% block login %}
-    {% include "tracker/partials/language.html" %}
+    {% trans "The transaction has been cancelled.  No money had been transferred." %}
 {% endblock %}

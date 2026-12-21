@@ -1,10 +1,9 @@
-import tracker.models as models
-
-from django.test import TransactionTestCase
-from django.db.models import ProtectedError
-
 import datetime
-import pytz
+
+from django.db.models import ProtectedError
+from django.test import TransactionTestCase
+
+import tracker.models as models
 
 
 class TestDeleteProtection(TransactionTestCase):
@@ -12,21 +11,21 @@ class TestDeleteProtection(TransactionTestCase):
         self.event = models.Event.objects.create(
             short='scratch',
             name='Scratch Event',
-            datetime=datetime.datetime(2000, 1, 1, 12, tzinfo=pytz.utc),
-            targetamount=1000,
+            datetime=datetime.datetime(2000, 1, 1, 12, tzinfo=datetime.timezone.utc),
         )
 
     def tearDown(self):
         for m in [
-            models.PrizeWinner,
+            models.PrizeClaim,
             models.DonationBid,
             models.Bid,
             models.Donation,
             models.Prize,
             models.Donor,
-            models.SpeedRun,
         ]:
             m.objects.all().delete()
+        models.SpeedRun.objects.update(order=None)
+        models.SpeedRun.objects.all().delete()
 
     def assertDeleteProtected(self, deleted, protected):
         protected.clean()
@@ -54,8 +53,12 @@ class TestDeleteProtection(TransactionTestCase):
             name='Scratch Prize Timed',
             event=self.event,
             defaults=dict(
-                starttime=datetime.datetime(2000, 1, 1, 0, 0, 0, tzinfo=pytz.utc),
-                endtime=datetime.datetime(2000, 1, 1, 1, 0, 0, tzinfo=pytz.utc),
+                starttime=datetime.datetime(
+                    2000, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc
+                ),
+                endtime=datetime.datetime(
+                    2000, 1, 1, 1, 0, 0, tzinfo=datetime.timezone.utc
+                ),
             ),
         )[0]
 
@@ -68,8 +71,8 @@ class TestDeleteProtection(TransactionTestCase):
         )[0]
 
     @property
-    def scratchPrizeWinner(self):
-        return models.PrizeWinner.objects.get_or_create(
+    def scratchPrizeClaim(self):
+        return models.PrizeClaim.objects.get_or_create(
             winner=self.scratchDonor, prize=self.scratchPrizeTimed
         )[0]
 
@@ -107,8 +110,8 @@ class TestDeleteProtection(TransactionTestCase):
             name='Scratch Run',
             event=self.event,
             defaults=dict(
-                starttime=datetime.datetime(2000, 1, 1, 0, 0, 0, tzinfo=pytz.utc),
-                endtime=datetime.datetime(2000, 1, 1, 1, 0, 0, tzinfo=pytz.utc),
+                order=1,
+                run_time='0:10:00',
             ),
         )[0]
 
@@ -132,7 +135,6 @@ class TestDeleteProtection(TransactionTestCase):
                 short='delete',
                 name='Delete Event',
                 datetime=datetime.datetime(2001, 1, 1, 12),
-                targetamount=1000,
             )
         ):
             pass
@@ -144,7 +146,7 @@ class TestDeleteProtection(TransactionTestCase):
 
     def testDeleteDonor(self):
         with self.Delete(self.scratchDonor) as donor:
-            self.assertDeleteProtected(donor, self.scratchPrizeWinner)
+            self.assertDeleteProtected(donor, self.scratchPrizeClaim)
             self.assertDeleteProtected(donor, self.scratchDonationWithDonor)
 
     def testDeleteDonation(self):

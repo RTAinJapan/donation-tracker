@@ -1,5 +1,5 @@
-import * as React from 'react';
-import classNames from 'classnames';
+import React from 'react';
+import cn from 'classnames';
 
 import Text from './Text';
 
@@ -11,7 +11,7 @@ const InputWrapperSizes = {
 };
 
 type InputWrapperProps = {
-  size?: typeof InputWrapperSizes[keyof typeof InputWrapperSizes];
+  size?: (typeof InputWrapperSizes)[keyof typeof InputWrapperSizes];
   label?: React.ReactNode;
   name: string;
   required?: boolean;
@@ -19,7 +19,7 @@ type InputWrapperProps = {
   leader?: React.ReactNode;
   trailer?: React.ReactNode;
   marginless?: boolean;
-  className?: string;
+  className?: cn.Argument;
   children: React.ReactNode;
 };
 
@@ -39,7 +39,7 @@ const InputWrapper = (props: InputWrapperProps) => {
   } = props;
 
   return (
-    <div className={classNames(styles.container, size, className, { [styles.marginless]: marginless })}>
+    <div className={cn(styles.container, size, className, { [styles.marginless]: marginless })}>
       {label != null && (
         <label className={styles.label} htmlFor={name}>
           {label}

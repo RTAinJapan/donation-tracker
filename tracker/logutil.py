@@ -1,8 +1,6 @@
 from django.contrib.admin import models
-from django.contrib.contenttypes.models import ContentType
-from django.utils.translation import ugettext as _
-from django.utils.encoding import force_str
 from django.utils.text import get_text_list
+from django.utils.translation import gettext as _
 
 
 def get_change_message(fields):
@@ -12,20 +10,14 @@ def get_change_message(fields):
     return _('Changed %s.') % get_text_list(fields, _('and'))
 
 
-def addition(request, object):
+def addition(request, obj):
     """
     Log that an object has been successfully added.
     """
-    models.LogEntry.objects.log_action(
-        user_id=request.user.pk,
-        content_type_id=ContentType.objects.get_for_model(object).pk,
-        object_id=object.pk,
-        object_repr=force_str(object),
-        action_flag=models.ADDITION,
-    )
+    models.LogEntry.objects.log_actions(request.user.id, [obj], models.ADDITION)
 
 
-def change(request, object, message_or_fields):
+def change(request, obj, message_or_fields):
     """
     Log that an object has been successfully changed.
 
@@ -36,27 +28,14 @@ def change(request, object, message_or_fields):
         message = message_or_fields
     else:
         message = get_change_message(message_or_fields)
-    models.LogEntry.objects.log_action(
-        user_id=request.user.pk,
-        content_type_id=ContentType.objects.get_for_model(object).pk,
-        object_id=object.pk,
-        object_repr=force_str(object),
-        action_flag=models.CHANGE,
-        change_message=message,
-    )
+    models.LogEntry.objects.log_actions(request.user.id, [obj], models.CHANGE, message)
 
 
-def deletion(request, object, object_repr=None):
+def deletion(request, obj, object_repr=None):
     """
     Log that an object will be deleted.
     """
-    models.LogEntry.objects.log_action(
-        user_id=request.user.id,
-        content_type_id=ContentType.objects.get_for_model(object).pk,
-        object_id=object.pk,
-        object_repr=object_repr or force_str(object),
-        action_flag=models.DELETION,
-    )
+    models.LogEntry.objects.log_actions(request.user.id, [obj], models.DELETION)
 
 
 def in_bulk(request, added, changed, deleted):

@@ -1,0 +1,30 @@
+{% load i18n %}
+{% load static %}
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>{{ title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{ app_name|json_script:'app_name' }}
+    {{ CONSTANTS|json_script:'CONSTANTS' }}
+
+    <% _.forEach(htmlWebpackPlugin.files.js, function(file) { %><script defer src="{% static '<%- file %>' %}"></script><% }); %>
+    <% _.forEach(htmlWebpackPlugin.files.css, function(file) { %><link href="{% static '<%- file %>' %}" rel="stylesheet"><% }); %>
+
+    <script type='text/javascript'>
+      <!--
+      window.webpackPublicPath = "{% static 'gen/' %}";
+      document.addEventListener("DOMContentLoaded", function () {
+        window[JSON.parse(document.getElementById('app_name').textContent)]();
+      });
+      -->
+    </script>
+  </head>
+
+  <body>
+    {% csrf_token %}
+    <div id="container"></div>
+    <%= htmlWebpackPlugin.tags.bodyTags %>
+  </body>
+</html>

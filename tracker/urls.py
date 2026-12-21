@@ -1,19 +1,19 @@
 from django.contrib.auth.views import (
-    PasswordResetConfirmView,
-    PasswordResetCompleteView,
     LoginView,
     LogoutView,
-    PasswordResetView,
-    PasswordResetDoneView,
-    PasswordChangeView,
     PasswordChangeDoneView,
+    PasswordChangeView,
+    PasswordResetCompleteView,
+    PasswordResetConfirmView,
+    PasswordResetDoneView,
+    PasswordResetView,
 )
-from django.urls import include, reverse_lazy, path
+from django.urls import include, path, reverse_lazy
 
 from tracker import api_urls
 from tracker.feeds.runs_calendar import RunsCalendar
 from tracker.ui import urls as ui_urls
-from tracker.views import analyticsviews, public, api, donateviews, user, auth
+from tracker.views import analyticsviews, api, auth, donateviews, public, user
 
 app_name = 'tracker'
 urlpatterns = [
@@ -23,10 +23,12 @@ urlpatterns = [
     path('bids/<slug:event>', public.bidindex, name='bidindex'),
     path('bids/', public.bidindex, name='bidindex'),
     path('bid/<int:pk>', public.bid_detail, name='bid'),
-    path('donors/<slug:event>', public.donorindex, name='donorindex'),
-    path('donors/', public.donorindex, name='donorindex'),
-    path('donor/<int:pk>/<slug:event>', public.donor_detail, name='donor'),
-    path('donor/<int:pk>', public.donor_detail, name='donor'),
+    path('milestones/<slug:event>', public.milestoneindex, name='milestoneindex'),
+    path('milestones/', public.milestoneindex, name='milestoneindex'),
+    # path('donors/<slug:event>', public.donorindex, name='donorindex'),
+    # path('donors/', public.donorindex, name='donorindex'),
+    # path('donor/<int:pk>/<slug:event>', public.donor_detail, name='donor'),
+    # path('donor/<int:pk>', public.donor_detail, name='donor'),
     path('donations/<slug:event>', public.donationindex, name='donationindex'),
     path('donations/', public.donationindex, name='donationindex'),
     path('donation/<int:pk>', public.donation_detail, name='donation'),
@@ -40,66 +42,32 @@ urlpatterns = [
     path('events/', public.eventlist, name='eventlist'),
     path('event/<slug:event>', public.index, name='index'),
     path('donate/<slug:event>', donateviews.donate, name='donate'),
+    path('donate/', donateviews.donate_current, name='donate_current'),
     path('paypal_return/', donateviews.paypal_return, name='paypal_return'),
+    # fork: イベントごとの寄付完了ページ
     path(
-        'paypal_return/msf2021',
-        donateviews.paypal_return_msf2021,
-        name='paypal_return_msf2021',
-    ),
-    path(
-        'paypal_return/msf2022s',
-        donateviews.paypal_return_msf2022s,
-        name='paypal_return_msf2022s',
-    ),
-    path(
-        'paypal_return/msf2022w',
-        donateviews.paypal_return_msf2022w,
-        name='paypal_return_msf2022w',
-    ),
-    path(
-        'paypal_return/msf2023s',
-        donateviews.paypal_return_msf2023s,
-        name='paypal_return_msf2023s',
-    ),
-    path(
-        'paypal_return/msf2023w',
-        donateviews.paypal_return_msf2023w,
-        name='paypal_return_msf2023w',
-    ),
-    path(
-        'paypal_return/msf2024s',
-        donateviews.paypal_return_msf2024s,
-        name='paypal_return_msf2024s',
-    ),
-    path(
-        'paypal_return/msf2024w',
-        donateviews.paypal_return_msf2024w,
-        name='paypal_return_msf2024w',
-    ),
-    path(
-        'paypal_return/msf2025s',
-        donateviews.paypal_return_msf2025s,
-        name='paypal_return_msf2025s',
-    ),
-    path(
-        'paypal_return/msf2025w',
-        donateviews.paypal_return_msf2025w,
-        name='paypal_return_msf2025w',
+        'paypal_return/<int:event>/',
+        donateviews.paypal_return,
+        name='paypal_return_event',
     ),
     path('paypal_cancel/', donateviews.paypal_cancel, name='paypal_cancel'),
-    path('ipn/', donateviews.ipn, name='ipn'),
+    path('ipn/', include('paypal.standard.ipn.urls')),
     path('analytics/', analyticsviews.post_analytics, name='analytics'),
-    path('search/', api.search),
-    path('add/', api.add),
-    path('edit/', api.edit),
-    path('delete/', api.delete),
-    path('command/', api.command),
-    path('me/', api.me, name='me'),
+    path('search/', api.gone),
+    path('add/', api.gone),
+    path('edit/', api.gone),
+    path('delete/', api.gone),
+    path('command/', api.gone),
+    path('me/', api.gone, name='me'),
     path('api/v1/', include(api_urls, namespace='api_v1')),
-    path('api/v2/', include('tracker.api.urls')),
+    path('api/v2/', include('tracker.api.urls', namespace='api_v2')),
     path('user/index/', user.user_index, name='user_index'),
     path('user/user_prize/<int:prize>', user.user_prize, name='user_prize'),
-    path('user/prize_winner/<int:prize_win>', user.prize_winner, name='prize_winner',),
+    path(
+        'user/prize_winner/<int:prize_win>',
+        user.prize_winner,
+        name='prize_winner',
+    ),
     path('user/submit_prize/<slug:event>', user.submit_prize, name='submit_prize'),
     path('user/register/', auth.register, name='register'),
     path(
@@ -113,7 +81,16 @@ urlpatterns = [
         LoginView.as_view(template_name='tracker/login.html'),
         name='login',
     ),
-    path('user/logout/', LogoutView.as_view(next_page='tracker:login'), name='logout',),
+    path(
+        'user/logout/',
+        LogoutView.as_view(next_page='tracker:login'),
+        name='logout',
+    ),
+    path(
+        'user/logout_form/',
+        user.logout_form,
+        name='logout_form',
+    ),
     path(
         'user/password_reset/',
         PasswordResetView.as_view(

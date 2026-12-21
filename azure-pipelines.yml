@@ -1,33 +1,37 @@
 trigger:
-  - master
+  - main
+  - gh-readonly-queue/main/*
 
 pool:
   vmImage: 'ubuntu-latest'
 
 jobs:
   - job: tracker_backend_tests
-    dependsOn: []
+    dependsOn: [ ]
     displayName: Tracker Backend
     strategy:
       matrix:
-        Latest:
-          PYTHON_VERSION: '3.10'
-          DJANGO_VERSION: '3.2'
         Oldest:
-          PYTHON_VERSION: '3.7'
-          DJANGO_VERSION: '2.2'
-        Django22:
-          PYTHON_VERSION: '3.9'
-          DJANGO_VERSION: '2.2'
-        Python37:
-          PYTHON_VERSION: '3.7'
-          DJANGO_VERSION: '3.2'
-        Python38:
-          PYTHON_VERSION: '3.8'
-          DJANGO_VERSION: '3.2'
-        Python39:
-          PYTHON_VERSION: '3.9'
-          DJANGO_VERSION: '3.2'
+          PYTHON_VERSION: '3.11'
+          DJANGO_VERSION: '5.2'
+        Django52:
+          PYTHON_VERSION: '3.15'
+          DJANGO_VERSION: '5.2'
+        Django60:
+          PYTHON_VERSION: '3.14'
+          DJANGO_VERSION: '6.0'
+        Python3C:
+          PYTHON_VERSION: '3.12'
+          DJANGO_VERSION: '6.1'
+        Python3D:
+          PYTHON_VERSION: '3.13'
+          DJANGO_VERSION: '6.1'
+        Python3E:
+          PYTHON_VERSION: '3.14'
+          DJANGO_VERSION: '6.1'
+        Latest:
+          PYTHON_VERSION: '3.15'
+          DJANGO_VERSION: '6.1'
 
     steps:
       - task: UsePythonVersion@0
@@ -35,16 +39,21 @@ jobs:
           versionSpec: '$(PYTHON_VERSION)'
           architecture: 'x64'
 
-      - task: CacheBeta@1
+      - task: UseNode@1
+        inputs:
+          versionSource: 'spec'
+          version: '26'
+
+      - task: Cache@2
         inputs:
           key: pip | $(Agent.OS) | "$(DJANGO_VERSION)" | tests/requirements.txt | setup.py
           path: $(Pipeline.Workspace)/../../.cache/pip
         displayName: 'Cache pip'
 
-      - task: CacheBeta@1
+      - task: Cache@2
         inputs:
           key: yarn | $(Agent.OS) | production | yarn.lock
-          path: $(Build.SourcesDirectory)/node_modules
+          path: $(Build.SourcesDirectory)/.yarn
         displayName: 'Cache yarn'
 
       - script: |
@@ -52,7 +61,7 @@ jobs:
         displayName: 'Install Python base packages'
 
       - script: |
-          pip install . -r tests/requirements.txt django~=$(DJANGO_VERSION)
+          pip install . -r tests/requirements.txt django~=${DJANGO_VERSION}
         displayName: 'Install Python prerequisites'
 
       - script: |
@@ -60,52 +69,125 @@ jobs:
         displayName: 'Check for bad or missing migrations'
 
       - script: |
-          python runtests.py --parallel --no-input
+          python listperms.py --validate
+        displayName: 'Check for changed permissions list'
+
+      - script: |
+          python runtests.py --no-input --parallel 8
+        env:
+          TRACKER_DISABLE_TQDM: 1
+          TRACKER_SKIP_SELENIUM: 1
         displayName: 'Run Django tests'
+        retryCountOnTaskFailure: 3
+
+      - script: |
+          python runtests.py --no-input --no-bundle --skip-ts-check tests.test_admin.ProcessDonationsAndBidsBrowserTest
+        env:
+          TRACKER_DISABLE_TQDM: 1
+        displayName: 'Run Django Selenium tests'
+        retryCountOnTaskFailure: 10
 
       - task: PublishTestResults@2
         inputs:
-          testResultsFiles: '**/TEST-*.xml'
+          testResultsFiles: 'test-results/TEST-*.xml'
           testRunTitle: 'Python $(PYTHON_VERSION)'
         condition: succeededOrFailed()
 
   - job: build_package
     displayName: Tracker Package
+    condition: >
+      not(
+        or(
+          eq(variables['Build.SourceBranch'], 'refs/heads/main'),
+          startsWith(variables['Build.SourceBranchName'], 'spike'),
+          eq(variables['System.PullRequest.IsFork'], 'True')
+        )
+      )
     steps:
-      - task: CacheBeta@1
+      - task: UseNode@1
+        inputs:
+          versionSource: 'spec'
+          version: '26'
+
+      - task: Cache@2
         inputs:
           key: pip | $(Agent.OS) | setup.py
           path: $(Pipeline.Workspace)/../../.cache/pip
         displayName: 'Cache pip'
 
-      - task: CacheBeta@1
+      - task: Cache@2
         inputs:
           key: yarn | $(Agent.OS) | production | yarn.lock
-          path: $(Build.SourcesDirectory)/node_modules
+          path: $(Build.SourcesDirectory)/.yarn
         displayName: 'Cache yarn'
 
       - script: |
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install --upgrade pip setuptools wheel twine packaging
           python setup.py package
         displayName: 'Build Package'
+        env:
+          BUILD_NUMBER: $(Build.BuildNumber)
+          PACKAGE_NAME_SUFFIX: $(Build.SourceVersion)
+
+      - task: TwineAuthenticate@1
+        inputs:
+          artifactFeed: donation-tracker/donation-tracker-packages
+
+      - script: |
+          python -m twine upload -r donation-tracker-packages --config-file $(PYPIRC_PATH) dist/*.whl
+        displayName: Upload Package Artifact
+
+  - job: precommit_check
+    displayName: Run pre-commit hooks
+    steps:
+      - task: Cache@2
+        inputs:
+          key: pip | $(Agent.OS) | precommit | setup.py
+          path: $(Pipeline.Workspace)/../../.cache/pip
+        displayName: 'Cache pip'
+
+      - task: Cache@2
+        inputs:
+          key: pre-commit | .pre-commit-config.yaml
+          path: $(Pipeline.Workspace)/../../.cache/pre-commit
+        displayName: 'Cache pre-commit'
+
+      - task: Cache@2
+        inputs:
+          key: yarn | $(Agent.OS) | development | yarn.lock
+          path: $(Build.SourcesDirectory)/.yarn
+        displayName: 'Cache yarn'
+
+      - script: |
+          python -m pip install --upgrade pip setuptools wheel pre-commit
+          ss=0
+          yarn --immutable || ss=1
+          yarn dedupe --check || ss=1
+          pre-commit run --all || ss=1
+          pre-commit run --hook-stage push --all || ss=1
+          exit $ss
+        displayName: 'Run pre-commit hooks'
 
   - job: tracker_frontend_tests
-    dependsOn: []
+    dependsOn: [ ]
     displayName: Tracker Frontend
     continueOnError: true
     variables:
       YARN_CACHE_FOLDER: $(Pipeline.Workspace)/.yarn
     strategy:
       matrix:
-        Node14:
-          NODE_VERSION: 14
-        Node16:
-          NODE_VERSION: 16
+        Node22:
+          NODE_VERSION: 22
+        Node24:
+          NODE_VERSION: 24
+        Node26:
+          NODE_VERSION: 26
 
     steps:
-      - task: NodeTool@0
+      - task: UseNode@1
         inputs:
-          versionSpec: '$(NODE_VERSION)'
+          versionSource: 'spec'
+          version: '$(NODE_VERSION)'
 
       - task: Cache@2
         inputs:
@@ -113,20 +195,11 @@ jobs:
           path: $(YARN_CACHE_FOLDER)
         displayName: 'Cache yarn'
 
-      - script: yarn --frozen-lockfile
+      - script: yarn --immutable
         displayName: 'yarn install'
 
       - script: yarn build
         displayName: 'build'
-
-      - script: yarn prettier
-        displayName: 'Formatting (prettier)'
-
-      - script: yarn tsc
-        displayName: 'Typechecking (typescript)'
-
-      - script: yarn lint
-        displayName: 'Linting (eslint)'
 
       - script: yarn test
         displayName: 'tests (Karma)'

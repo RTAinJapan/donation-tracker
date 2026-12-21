@@ -1,71 +1,46 @@
 import React from 'react';
-import Loadable from 'react-loadable';
-import { useDispatch, useSelector } from 'react-redux';
-import { Route, Switch, useRouteMatch } from 'react-router';
-import { Link } from 'react-router-dom';
+import { BrowserRouter, Link, Outlet, Route, Routes } from 'react-router-dom';
 
 import { useConstants } from '@common/Constants';
 import Loading from '@common/Loading';
-import { actions } from '@public/api';
-import { usePermission } from '@public/api/helpers/auth';
+import { useEventsQuery, usePermission, useTrackerInit } from '@public/apiv2/hooks';
 import Dropdown from '@public/dropdown';
 import Spinner from '@public/spinner';
 
-import { setAPIRoot } from '@tracker/Endpoints';
-
+import NotFound from '../public/notFound';
 import ScheduleEditor from './scheduleEditor';
+import TotalWatch from './totalWatch';
 
-const Interstitials = Loadable({
-  loader: () => import('./interstitials' /* webpackChunkName: 'interstitials' */),
-  loading: Loading,
-});
-
-const ReadDonations = Loadable({
-  loader: () => import('./donationProcessing/readDonations' /* webpackChunkName: 'donationProcessing' */),
-  loading: Loading,
-});
-
-const ProcessDonations = Loadable({
-  loader: () => import('./donationProcessing/processDonations' /* webpackChunkName: 'donationProcessing' */),
-  loading: Loading,
-});
-
-const ProcessPendingBids = Loadable({
-  loader: () => import('./donationProcessing/processPendingBids' /* webpackChunkName: 'donationProcessing' */),
-  loading: Loading,
-});
-
-const ScheduleImport = Loadable({
-  loader: () => import('./scheduleImport/scheduleImport' /* webpackChunkName: 'scheduleImport' */),
-  loading: Loading,
-});
+const ProcessPendingBids = React.lazy(
+  () => import('./donationProcessing/processPendingBids' /* webpackChunkName: 'donationProcessing' */),
+);
 
 const EventMenuComponents = {};
 
-function EventMenu(name, path) {
+function EventMenu(name) {
   return (
     EventMenuComponents[name] ||
     (EventMenuComponents[name] = function EventMenuInner() {
-      const { events, status } = useSelector(state => ({
-        events: state.models.event,
-        status: state.status,
-      }));
-      const url = useRouteMatch().url;
-      path = path || url;
+      const { data: events, isLoading } = useEventsQuery();
       const sortedEvents = React.useMemo(
-        () => [...(events || [])].sort((a, b) => b.datetime.localeCompare(a.datetime)),
+        () => (events ?? []).toSorted((a, b) => b.datetime.toSeconds() - a.datetime.toSeconds()),
         [events],
       );
 
       return (
-        <Spinner spinning={status.event === 'loading'}>
+        <Spinner spinning={isLoading}>
           {name}
           <ul style={{ display: 'block' }}>
+            {name === 'Process Pending Bids' && (
+              <li>
+                <Link to="@all">All Events</Link>
+              </li>
+            )}
             {sortedEvents &&
               sortedEvents.map(e => (
-                <li key={e.pk}>
-                  <Link to={`${path}/${e.pk}`}>{e.short}</Link>
-                  {(!e.allow_donations || e.locked) && '🔒'}
+                <li key={e.id}>
+                  <Link to={`${e.id}`}>{e.short}</Link>
+                  {e.archived && '🔒'}
                 </li>
               ))}
           </ul>
@@ -76,12 +51,11 @@ function EventMenu(name, path) {
 }
 
 function DropdownMenu({ name, path }) {
-  const match = useRouteMatch();
-
-  const events = useSelector(state => state.models.event);
-  const sortedEvents = React.useMemo(() => [...(events || [])].sort((a, b) => b.datetime.localeCompare(a.datetime)), [
-    events,
-  ]);
+  const { data: events } = useEventsQuery();
+  const sortedEvents = React.useMemo(
+    () => (events ?? []).toSorted((a, b) => b.datetime.toSeconds() - a.datetime.toSeconds()),
+    [events],
+  );
 
   return (
     <Dropdown closeOnClick={true} label={name}>
@@ -95,11 +69,16 @@ function DropdownMenu({ name, path }) {
           overflowY: 'auto',
         }}>
         <ul style={{ display: 'block' }}>
+          {name === 'Process Pending Bids' && (
+            <li>
+              <Link to={`${path}/@all`}>All Events</Link>
+            </li>
+          )}
           {sortedEvents &&
             sortedEvents.map(e => (
-              <li key={e.pk}>
-                <Link to={`${match.url}/${path}/${e.pk}`}>{e.short}</Link>
-                {(!e.allow_donations || e.locked) && '🔒'}
+              <li key={e.id}>
+                <Link to={`${path}/${e.id}`}>{e.short}</Link>
+                {e.archived && '🔒'}
               </li>
             ))}
         </ul>
@@ -108,96 +87,82 @@ function DropdownMenu({ name, path }) {
   );
 }
 
-const App = () => {
-  const match = useRouteMatch();
-  const dispatch = useDispatch();
-
-  const [ready, setReady] = React.useState(false);
-
-  const { status } = useSelector(state => ({
-    status: state.status,
-  }));
-
-  const { API_ROOT, ADMIN_ROOT } = useConstants();
-  const canChangeDonations = usePermission('tracker.change_donation');
-  const canChangeBids = usePermission('tracker.change_bid');
-
-  React.useEffect(() => {
-    setAPIRoot(API_ROOT);
-    setReady(true);
-  }, [API_ROOT]);
-
-  React.useEffect(() => {
-    if (ready) {
-      dispatch(actions.singletons.fetchMe());
-    }
-  }, [dispatch, ready]);
-
-  React.useEffect(() => {
-    if (status.event !== 'success' && status.event !== 'loading' && ready) {
-      dispatch(actions.models.loadModels('event'));
-    }
-  }, [dispatch, status.event, ready]);
+function Menu() {
+  const { ADMIN_ROOT } = useConstants();
+  const canViewBids = usePermission('tracker.view_bid');
+  const { data, isFetching } = useEventsQuery();
 
   return (
-    <div style={{ position: 'relative', display: 'flex', height: 'calc(100vh - 51px)', flexDirection: 'column' }}>
-      <div style={{ height: 60, display: 'flex', alignItems: 'center' }}>
-        <Spinner spinning={status.event !== 'success'}>
-          {ADMIN_ROOT && (
-            <>
-              <a href={ADMIN_ROOT}>Admin Home</a>
-              &mdash;
-            </>
-          )}
-          <DropdownMenu name="Schedule Editor" path="schedule_editor" />
-          &mdash;
-          <DropdownMenu name="Interstitials" path="interstitials" />
-          {canChangeDonations && (
-            <>
-              &mdash;
-              <DropdownMenu name="Process Donations" path="process_donations" />
-              &mdash;
-              <DropdownMenu name="Read Donations" path="read_donations" />
-            </>
-          )}
-          {canChangeBids && (
-            <>
-              &mdash;
-              <DropdownMenu name="Process Pending Bids" path="process_pending_bids" />
-            </>
-          )}
-          &mdash;
-          <DropdownMenu name="Schedule Import" path="schedule_import" />
-        </Spinner>
-      </div>
-      <Spinner spinning={!ready}>
-        <div style={{ flex: '1 0 1', overflow: 'auto' }}>
-          <Switch>
-            <Route path={`${match.url}/schedule_editor/`} exact component={EventMenu('Schedule Editor')} />
-            <Route path={`${match.url}/schedule_editor/:event`} component={ScheduleEditor} />
-            <Route path={`${match.url}/interstitials/:event`} component={Interstitials} />
-            {canChangeDonations && (
-              <Route path={`${match.url}/read_donations/`} exact component={EventMenu('Read Donations')} />
-            )}
-            {canChangeDonations && <Route path={`${match.url}/read_donations/:event`} component={ReadDonations} />}
-            {canChangeDonations && (
-              <Route path={`${match.url}/process_donations/`} exact component={EventMenu('Process Donations')} />
-            )}
-            {canChangeDonations && (
-              <Route path={`${match.url}/process_donations/:event`} component={ProcessDonations} />
-            )}
-            {canChangeBids && (
-              <Route path={`${match.url}/process_pending_bids/`} exact component={EventMenu('Process Pending Bids')} />
-            )}
-            {canChangeBids && (
-              <Route path={`${match.url}/process_pending_bids/:event`} component={ProcessPendingBids} />
-            )}
-            <Route path={`${match.url}/schedule_import/:event`} component={ScheduleImport} />
-          </Switch>
-        </div>
+    <div style={{ height: 60, display: 'flex', alignItems: 'center' }}>
+      <Spinner spinning={isFetching} showPartial={!!data}>
+        {ADMIN_ROOT && (
+          <>
+            <a href={ADMIN_ROOT}>Admin Home</a>
+            &mdash;
+          </>
+        )}
+        <DropdownMenu name="Schedule Editor" path="schedule_editor" />
+        {canViewBids && (
+          <>
+            &mdash;
+            <DropdownMenu name="Process Pending Bids" path="process_pending_bids" />
+          </>
+        )}
       </Spinner>
     </div>
   );
-};
+}
+
+function App({ rootPath }) {
+  useTrackerInit();
+  const { isLoading } = useEventsQuery();
+  const canViewBids = usePermission('tracker.view_bid');
+  const { ROOT_PATH } = useConstants();
+
+  return (
+    <Spinner spinning={isLoading}>
+      <BrowserRouter basename={ROOT_PATH}>
+        <Routes>
+          <Route path={rootPath}>
+            <Route
+              element={
+                <>
+                  <Menu />
+                  <Outlet />
+                </>
+              }>
+              <Route path="" element={<div />} />
+              <Route path="schedule_editor/" element={React.createElement(EventMenu('Schedule Editor'))} />
+              <Route
+                path="schedule_editor/:eventId"
+                element={
+                  <React.Suspense fallback={<Loading />}>
+                    <ScheduleEditor />
+                  </React.Suspense>
+                }
+              />
+              <Route path="total_watch/" element={React.createElement(EventMenu('Total Watch'))} />
+              <Route path="total_watch/:eventId" element={<TotalWatch />} />
+              {canViewBids && (
+                <Route path="process_pending_bids/" element={React.createElement(EventMenu('Process Pending Bids'))} />
+              )}
+              {canViewBids && (
+                <Route
+                  path="process_pending_bids/:eventId"
+                  element={
+                    <React.Suspense fallback={<Loading />}>
+                      <ProcessPendingBids />
+                    </React.Suspense>
+                  }
+                />
+              )}
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </Spinner>
+  );
+}
 
 export default App;

@@ -7,22 +7,32 @@
 
 {% block content %}
     <h2>
+        {% if bid.parent %}
+          {{ bid.parent }}
+          &mdash;
+        {% endif %}
+        {{ bid.name }}
+        &mdash;
         {% if bid.speedrun %}
-            {% trans "Game" %}:
+            ({% trans "Run" %})
             {{ bid.speedrun }}
         {% else %}
-            {% trans "Event" %}:
+            ({% trans "Event" %})
             {{ bid.event }}
         {% endif %}
         <br>
         <small>
-            {% trans "Bid" %}:
-            {{ bid.name }}
             {% trans "Total" %}:
-            {{ bid.total|money }}
+            {% money bid.currency bid.total %}
             {% if bid.goal %}
+            <br>
                 {% trans "Goal" %}:
-                {{ bid.goal|money }}
+                {% money bid.currency bid.goal %}
+            {% endif %}
+            {% if bid.chain %}
+            <br>
+                {% trans "Stretch Goal" %}:
+                {% money bid.currency bid.full_chain %}
             {% endif %}
         </small>
     </h2>
@@ -69,6 +79,22 @@
         </table>
     {% endif %}
 
+    {% if bid.goal %}
+      <div style="display: flex; width: 80%; height: 40px; border: 1px solid black;">
+        <div style="background-color: #00aeef; flex-grow: {% if bid.chain %}{{ bid.chain_total }}{% else %}{{ bid.total }}{% endif %}"></div>
+        <div style="background-color: gray; flex-grow: {{ bid.remaining }}"></div>
+        {% for step in bid.steps %}
+          <div style="background-color: #00aeef; flex-grow: {{ step.chain_total }}; border-left: 1px solid black;"></div>
+          <div style="background-color: gray; flex-grow: {{ step.remaining }}; {% if step.remaining > 0 and step.total > 0 %}border-left: 1px dotted black;{% endif %}"></div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if bid.chain %}
+      <h3>{% trans "Stretch Goals" %}</h3>
+      {% include 'tracker/partials/chaintable.html' with bid=bid  only %}
+    {% endif %}
+
     {% if bid.istarget %}
         <table class="table table-condensed table-striped small">
             <thead>
@@ -87,27 +113,28 @@
             {% for donation in donations %}
                 <tr class="small">
                     <td>
-                        {% include "tracker/partials/donor_link.html" with donor=donation.donor_cache only %}
+                        {{ donation.donation.visible_donor_name }}
+{#                        {% include "tracker/partials/donor_link.html" with donor=donation.donor_cache only %}#}
                     </td>
                     <td class="datetime">
-                        {{ donation.timereceived|date:"DATETIME_FORMAT" }}
+                        {{ donation.timereceived|date:"c" }}
                     </td>
                     <td>
-                        <a href="{% url 'tracker:donation' pk=donation.donation_id %}">{{ donation.amount|money }}</a>
+                        <a href="{% url 'tracker:donation' pk=donation.donation_id %}">{% money donation.event donation.amount %}</a>
                     </td>
                 </tr>
             {% empty %}
                 <tr class="small">
                     <td colspan="3">
-                        この選択肢への投票がまだありません。
+                        {% trans "No bids for this option yet!" %}
                     </td>
                 </tr>
             {% endfor %}
         </table>
 
         {% include "tracker/partials/pagefooter.html" %}
-    {% else %}
-        {% include 'tracker/partials/optionstable.html' with bid=bid only %}
+    {% elif not bid.chain %}
+        {% include 'tracker/partials/optionstable.html' with hiderun=1 bid=bid only %}
     {% endif %}
 
     <p class="text-center">

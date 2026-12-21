@@ -1,19 +1,21 @@
 import json
 
 import django.core.paginator as paginator
-from django.conf import settings
-from django.db.models import Count, Sum, Max, Avg, F, FloatField
-from django.db.models.functions import Coalesce, Cast
-from django.http import HttpResponse, Http404
+from django.db.models import Avg, FloatField, Max, Sum
+from django.db.models.functions import Cast, Coalesce
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.views.decorators.cache import cache_page
-from tracker import search_filters as filters, viewutil, util
+
+from tracker import search_filters as filters
+from tracker import settings, util, viewutil
+from tracker.compat import reverse
 from tracker.models import (
     Bid,
     Donation,
     DonationBid,
     DonorCache,
+    Milestone,
     Prize,
-    PrizeCategory,
     SpeedRun,
 )
 
@@ -51,50 +53,58 @@ def eventlist(request):
     return views_common.tracker_response(
         request,
         'tracker/eventlist.html',
-        {'pattern': 'tracker:index', 'show_all': True},
+        {'pattern': 'tracker:index', 'show_all': True, 'show_drafts': True},
     )
 
 
 def index(request, event=None):
     event = viewutil.get_event(event)
-    eventParams = {}
+    filter_params = {}
 
     if event.id:
-        eventParams['event'] = event.id
+        caches = DonorCache.objects.filter(donor=None, event=event)
+        filter_params['event'] = event
+    else:
+        caches = DonorCache.objects.filter(donor=None, event=None)
 
-    donations = Donation.objects.filter(
-        transactionstate='COMPLETED', testdonation=False, **eventParams
-    )
-
-    agg = donations.aggregate(
-        total=Cast(Coalesce(Sum('amount'), 0), output_field=FloatField()),
-        count=Count('amount'),
-        max=Cast(Coalesce(Max('amount'), 0), output_field=FloatField()),
-        avg=Cast(Coalesce(Avg('amount'), 0), output_field=FloatField()),
-    )
-    agg['median'] = float(util.median(donations, 'amount'))
-    if event.targetamount:
-        agg['target'] = float(event.targetamount)
-    count = {
-        'runs': filters.run_model_query('run', eventParams).count(),
-        'prizes': filters.run_model_query('prize', eventParams).count(),
-        'bids': filters.run_model_query('bid', eventParams).count(),
-        'donors': filters.run_model_query('donorcache', eventParams)
-        .values('donor')
-        .distinct()
-        .count(),
-    }
+    count = {}
+    if not event.draft:
+        count.update(
+            {
+                'runs': SpeedRun.objects.public().filter(**filter_params).count(),
+                'prizes': Prize.objects.public().filter(**filter_params).count(),
+                'bids': Bid.objects.public().filter(level=0, **filter_params).count(),
+                'milestones': Milestone.objects.public()
+                .filter(**filter_params)
+                .count(),
+                'donations': caches.aggregate(count=Coalesce(Sum('donation_count'), 0))[
+                    'count'
+                ],
+            }
+        )
 
     if 'json' in request.GET:
-        agg['amount'] = agg['total']  # api compatibility
-        del agg['total']
+        if event.id:
+            event_api = reverse(
+                'tracker:api_v2:event-detail', args=(event.id,), query={'totals': ''}
+            )
+        else:
+            event_api = reverse('tracker:api_v2:event-list', query={'totals': ''})
         return HttpResponse(
-            json.dumps({'count': count, 'agg': agg}, ensure_ascii=False,),
+            json.dumps(
+                {
+                    'detail': f'This endpoint is retired, please use `{event_api}` instead.'
+                },
+                ensure_ascii=False,
+            ),
+            status=410,
             content_type='application/json;charset=utf-8',
         )
 
     return views_common.tracker_response(
-        request, 'tracker/index.html', {'agg': agg, 'count': count, 'event': event}
+        request,
+        'tracker/index.html',
+        {'caches': caches, 'count': count, 'event': event},
     )
 
 
@@ -105,6 +115,14 @@ def get_bid_children(bid, bids):
     )
 
 
+def get_bid_steps(bid, bids):
+    step = next((step for step in bids if step.parent_id == bid.id), None)
+    if step:
+        return [step] + get_bid_steps(step, bids)
+    else:
+        return []
+
+
 def get_bid_ancestors(bid, bids):
     parent = bid
     while parent:
@@ -113,20 +131,35 @@ def get_bid_ancestors(bid, bids):
             yield parent
 
 
-def get_bid_info(bid, bids=None):
-    bids = bids or []
-    return {
+def get_bid_info(bid, bids):
+    info = {
         'id': bid.id,
         'name': bid.name,
-        'children': get_bid_children(bid, bids),
-        'ancestors': list(get_bid_ancestors(bid, bids))[::-1],
+        'parent': bid.parent_name,
         'speedrun': bid.speedrun_name,
         'event': bid.event_name if not bid.speedrun_name else '',
+        'currency': bid.currency,
         'description': bid.description,
         'goal': bid.goal,
         'total': bid.total,
         'istarget': bid.istarget,
+        'chain': bid.chain,
     }
+    if bid.goal:
+        info['remaining'] = max(0, bid.goal - bid.total)
+    if bid.chain:
+        info['chain_total'] = min(bid.goal, bid.total)
+        info['full_chain'] = bid.chain_goal + bid.chain_remaining
+        info['chain_goal'] = bid.chain_goal
+        info['chain_remaining'] = bid.chain_remaining
+        if bid.istarget:
+            info['steps'] = [
+                get_bid_info(step, bids) for step in get_bid_steps(bid, bids)
+            ]
+            info['total_steps'] = 1 + len(info['steps'])
+    else:
+        info['children'] = get_bid_children(bid, bids)
+    return info
 
 
 @cache_page(60)
@@ -141,13 +174,16 @@ def bidindex(request, event=None):
             {'pattern': 'tracker:bidindex', 'subheading': 'Bids'},
         )
 
-    # noinspection PyProtectedMember
+    if event.draft:
+        return views_common.tracker_response(
+            request, template='tracker/badobject.html', status=404
+        )
+
     bids = (
-        Bid.objects.filter(state__in=('OPENED', 'CLOSED'), event=event)
-        .annotate(speedrun_name=F('speedrun__name'), event_name=F('event__name'))
-        .order_by(
-            *Bid._meta.ordering
-        )  # Django 3.x erases the default ordering after an annotate
+        Bid.objects.public()
+        .filter(event=event)
+        .select_related('event')
+        .with_annotations()
     )
 
     toplevel = [b for b in bids if b.parent_id is None]
@@ -174,27 +210,28 @@ def bidindex(request, event=None):
 def bid_detail(request, pk):
     try:
         bid = (
-            Bid.objects.filter(pk=pk, state__in=('OPENED', 'CLOSED'))
+            Bid.objects.public()
+            .filter(pk=pk, event__draft=False)
             .select_related('event')
-            .annotate(speedrun_name=F('speedrun__name'), event_name=F('event__name'))
+            .with_annotations()
             .first()
         )
         if not bid:
             raise Bid.DoesNotExist
-        # noinspection PyProtectedMember
+        if bid.chain and bid.parent_id:
+            return HttpResponseRedirect(
+                reverse('tracker:bid', args=(bid.get_root().id,))
+            )
         bid_info = get_bid_info(
             bid,
             (bid.get_ancestors() | bid.get_descendants())
             .filter(state__in=('OPENED', 'CLOSED'))
-            .annotate(speedrun_name=F('speedrun__name'), event_name=F('event__name'))
-            .order_by(
-                *Bid._meta.ordering
-            ),  # Django 3.x erases the default ordering after an annotate
+            .with_annotations(),
         )
 
         page = request.GET.get('page', 1)
         page_info = page_or_404(
-            bid.bids.filter(donation__transactionstate='COMPLETED')
+            bid.bids.completed()
             .select_related('donation')
             .prefetch_related('donation__donor__cache'),
             request.GET.get('page', 1),
@@ -219,7 +256,40 @@ def bid_detail(request, pk):
 
 
 @cache_page(60)
+@no_querystring
+def milestoneindex(request, event=None):
+    event = viewutil.get_event(event)
+
+    if not event.id:
+        return views_common.tracker_response(
+            request,
+            'tracker/eventlist.html',
+            {'pattern': 'tracker:milestoneindex', 'subheading': 'Milestones'},
+        )
+
+    if event.draft:
+        return views_common.tracker_response(
+            request, template='tracker/badobject.html', status=404
+        )
+
+    milestones = Milestone.objects.filter(event=event, visible=True)
+
+    return views_common.tracker_response(
+        request,
+        'tracker/milestoneindex.html',
+        {
+            'milestones': milestones,
+            'event': event,
+        },
+    )
+
+
+@cache_page(60)
 def donorindex(request, event=None):
+    raise Http404
+
+    # FIXME this code has rotted while disabled because of other changes to DonorCache
+
     event = viewutil.get_event(event)
     orderdict = {
         'total': ('donation_total',),
@@ -280,6 +350,7 @@ def donorindex(request, event=None):
 @cache_page(60)
 @no_querystring
 def donor_detail(request, pk, event=None):
+    raise Http404
     try:
         event = viewutil.get_event(event)
         cache = DonorCache.objects.get(donor=pk, event=event.id if event.id else None)
@@ -287,7 +358,7 @@ def donor_detail(request, pk, event=None):
             return views_common.tracker_response(
                 request, template='tracker/badobject.html', status=404
             )
-        donations = cache.donation_set.filter(transactionstate='COMPLETED')
+        donations = cache.donation_set.completed()
 
         # TODO: double check that this is(n't) needed
         if event.id:
@@ -315,6 +386,12 @@ def donor_detail(request, pk, event=None):
 @cache_page(60)
 def donationindex(request, event=None):
     event = viewutil.get_event(event)
+
+    if event.draft:
+        return views_common.tracker_response(
+            request, template='tracker/badobject.html', status=404
+        )
+
     orderdict = {
         'amount': ('amount',),
         'time': ('timereceived',),
@@ -330,20 +407,19 @@ def donationindex(request, event=None):
     except ValueError:
         order = -1
 
-    donations = Donation.objects.filter(transactionstate='COMPLETED')
+    donations = Donation.objects.completed()
 
     if event.id:
         donations = donations.filter(event=event)
-    donations = views_common.fixorder(donations, orderdict, sort, order)
+        caches = DonorCache.objects.filter(donor=None, event=event)
+    else:
+        caches = DonorCache.objects.filter(donor=None, event=None)
 
-    agg = donations.aggregate(
-        total=Sum('amount'),
-        count=Count('amount'),
-        max=Max('amount'),
-        avg=Avg('amount'),
+    donations = views_common.fixorder(donations, orderdict, sort, order)
+    donations = donations.select_related('donor', 'event').prefetch_related(
+        'donor__cache'
     )
-    agg['median'] = util.median(donations, 'amount')
-    donations = donations.select_related('donor')
+
     pages = paginator.Paginator(donations, 50)
     # TODO: these should really be errors
     try:
@@ -362,7 +438,7 @@ def donationindex(request, event=None):
             'donations': donations,
             'pageinfo': pageinfo,
             'page': page,
-            'agg': agg,
+            'caches': caches,
             'sort': sort,
             'order': order,
             'event': event,
@@ -373,10 +449,7 @@ def donationindex(request, event=None):
 @cache_page(300)
 def donation_detail(request, pk):
     try:
-        donation = Donation.objects.get(pk=pk)
-
-        if donation.transactionstate != 'COMPLETED':
-            return views_common.tracker_response(request, 'tracker/badobject.html')
+        donation = Donation.objects.completed().get(pk=pk)
 
         event = donation.event
         donor = donation.donor
@@ -412,39 +485,44 @@ def runindex(request, event=None):
             {'pattern': 'tracker:runindex', 'subheading': 'Runs'},
         )
 
+    if event.draft:
+        return views_common.tracker_response(
+            request, template='tracker/badobject.html', status=404
+        )
+
     searchParams = {}
     searchParams['event'] = event.id
 
     runs = filters.run_model_query('run', searchParams)
+    runs = runs.exclude(order=None).prefetch_related('runners', 'hosts', 'commentators')
     runs = runs.annotate(hasbids=Sum('bids'))
-    # noinspection PyProtectedMember
-    runs = runs.order_by(
-        *SpeedRun._meta.ordering
-    )  # Django 3.x erases the default ordering after an annotate
+    runs = runs.order_by('starttime')
 
     return views_common.tracker_response(
-        request, 'tracker/runindex.html', {'runs': runs, 'event': event},
+        request,
+        'tracker/runindex.html',
+        {'runs': runs, 'event': event},
     )
 
 
 @cache_page(300)
 def run_detail(request, pk):
     try:
-        run = SpeedRun.objects.get(pk=pk)
-        runners = run.runners.all()
-        event = run.event
-        bids = filters.run_model_query('bid', {'run': pk})
-        bids = (
-            viewutil.get_tree_queryset_descendants(Bid, bids, include_self=True)
-            .select_related('speedrun', 'event', 'parent')
-            .prefetch_related('options')
+        run = (
+            SpeedRun.objects.prefetch_related('runners', 'hosts', 'commentators')
+            .exclude(order=None)
+            .filter(event__draft=False)
+            .select_related('event')
+            .get(pk=pk)
         )
-        topLevelBids = [bid for bid in bids if bid.parent is None]
+        event = run.event
+        bids = Bid.objects.public().filter(speedrun=pk).with_annotations()
+        bids = [get_bid_info(bid, bids) for bid in bids if bid.level == 0]
 
         return views_common.tracker_response(
             request,
             'tracker/run.html',
-            {'event': event, 'run': run, 'runners': runners, 'bids': topLevelBids},
+            {'event': event, 'run': run, 'bids': bids},
         )
 
     except SpeedRun.DoesNotExist:
@@ -455,7 +533,7 @@ def run_detail(request, pk):
 
 @cache_page(60)
 def prizeindex(request, event=None):
-    if not getattr(settings, 'SWEEPSTAKES_URL', None):
+    if not settings.TRACKER_SWEEPSTAKES_URL:
         raise Http404
 
     event = viewutil.get_event(event)
@@ -467,41 +545,46 @@ def prizeindex(request, event=None):
             {'pattern': 'tracker:prizeindex', 'subheading': 'Prizes'},
         )
 
+    if event.draft:
+        return views_common.tracker_response(
+            request, template='tracker/badobject.html', status=404
+        )
+
     searchParams = {}
     searchParams['event'] = event.id
 
     prizes = filters.run_model_query('prize', searchParams)
-    prizes = prizes.select_related('startrun', 'endrun', 'category').prefetch_related(
-        'prizewinner_set'
-    )
+    prizes = prizes.select_related('startrun', 'endrun', 'category')
     return views_common.tracker_response(
-        request, 'tracker/prizeindex.html', {'prizes': prizes, 'event': event},
+        request,
+        'tracker/prizeindex.html',
+        {'prizes': prizes, 'event': event},
     )
 
 
 @cache_page(60)
 def prize_detail(request, pk):
-    if not getattr(settings, 'SWEEPSTAKES_URL', None):
+    if not settings.TRACKER_SWEEPSTAKES_URL:
         raise Http404
     try:
-        prize = Prize.objects.get(pk=pk)
+        prize = (
+            Prize.objects.filter(event__draft=False)
+            .select_related('startrun', 'endrun')
+            .get(pk=pk)
+        )
         event = prize.event
         games = None
-        category = None
 
         if prize.startrun:
             games = SpeedRun.objects.filter(
-                starttime__gte=SpeedRun.objects.get(pk=prize.startrun.id).starttime,
-                endtime__lte=SpeedRun.objects.get(pk=prize.endrun.id).endtime,
+                order__gte=prize.startrun.order,
+                order__lte=prize.endrun.order,
             )
-
-        if prize.category:
-            category = PrizeCategory.objects.get(pk=prize.category.id)
 
         return views_common.tracker_response(
             request,
             'tracker/prize.html',
-            {'event': event, 'prize': prize, 'games': games, 'category': category},
+            {'event': event, 'prize': prize, 'games': games},
         )
     except Prize.DoesNotExist:
         return views_common.tracker_response(

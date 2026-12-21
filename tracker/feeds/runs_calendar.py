@@ -1,4 +1,3 @@
-from django.http import Http404
 from django.urls import reverse
 from django_ical.views import ICalFeed
 
@@ -10,16 +9,13 @@ from tracker.models.event import SpeedRun
 
 
 class RunsCalendar(ICalFeed):
-    """A calendar feed for an event's runs. """
+    """A calendar feed for an event's runs."""
 
     timezone = 'UTC'
     file_name = 'event.ics'
 
     def get_object(self, request, event):
         event = viewutil.get_event(event)
-
-        if event.locked:
-            raise Http404
 
         return event
 
@@ -34,13 +30,17 @@ class RunsCalendar(ICalFeed):
     # Exclude runs that haven't been slotted into the schedule yet (ones that
     # have no order set)
     def items(self, event):
-        return SpeedRun.objects.filter(event=event, order__isnull=False,).order_by(
-            '-starttime'
+        return (
+            SpeedRun.objects.filter(
+                event=event,
+                order__isnull=False,
+            )
+            .order_by('-starttime')
+            .prefetch_related('runners')
         )
 
     def item_title(self, run):
-        names = run.runners.values_list('name', flat=True)
-        runners = ', '.join(names)
+        runners = ', '.join(r.name for r in run.runners.all())
         return '{} ({})'.format(run.name, runners)
 
     def item_description(self, run):

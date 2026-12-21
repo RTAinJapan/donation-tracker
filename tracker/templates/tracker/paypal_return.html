@@ -1,20 +1,55 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% load static %}
 
-{% block title %}{{ event.name }} &mdash; Donation Complete{% endblock %}
+{% block title %}{% if event %}{{ event.name }} &mdash; {% endif %}{% trans "Donation Complete" %}{% endblock %}
 
 {% block head %}
-    <link rel="stylesheet" type="text/css" href="{% static 'main.css' %}" />
+    <link rel="stylesheet" type="text/css" href="{% static 'queueindex.css' %}" />
+    {# fork: お知らせがあるときは、読んでもらえるよう寄付の詳細ページへ自動で移動しない #}
+    {% if not event.donation_complete_notice %}
+    <script type="application/javascript">
+      document.addEventListener('DOMContentLoaded', () => {
+        const params = new URLSearchParams(window.location.search);
+        const cm = params.get('cm');
+        const parts = cm ? cm.split(':') : null;
+        if (parts) {
+          let id;
+          if (/^\d+$/.test(parts[0])) {
+            id = +parts[0];
+          } else if (/^\d+$/.test(parts[1])) {
+            id = +parts[1];
+          }
+          let interval = 0;
+          function check() {
+            const view = "{% url 'tracker:donation' pk=0 %}".replace('0', id);
+            fetch(view).then(resp => {
+              if (resp.status === 200) {
+                window.location.href = view;
+              } else {
+                interval = Math.max(Math.min(interval * 2, 64000), 1000);
+                setTimeout(check, interval);
+              }
+            });
+          }
+          check();
+        }
+      });
+    </script>
+    {% endif %}
+{% endblock %}
+
+{% block nav %}
 {% endblock %}
 
 {% block content %}
-    <h2 class="text-center">
-      ご協力ありがとうございました。
-      <br />
-      <small>引き続きイベントをお楽しみください！</small>
-    </h2>
-{% endblock %}
+  <p>{% trans "Thank you for your contribution.  Enjoy the event!" %}</p>
 
-{% block login %}
-    {% include "tracker/partials/language.html" %}
+  {% if event.donation_complete_notice %}
+    {# fork #}
+    <div class="text-center">{{ event.donation_complete_notice|urlize|linebreaks }}</div>
+  {% else %}
+  <p>{% trans "You will automatically be redirected when the donation is confirmed." %}</p>
+  {% endif %}
 {% endblock %}
+{% block credits %}{% endblock %}

@@ -1,12 +1,4 @@
-import * as React from 'react';
-import * as Enzyme from 'enzyme';
-import { mount, shallow } from 'enzyme';
-import Adapter from 'enzyme-adapter-react-16';
-import { Provider } from 'react-redux';
-import { AnyAction, applyMiddleware, createStore, Store } from 'redux';
-
-import { setAPIRoot } from '../bundles/tracker/Endpoints';
-import { combinedReducer, StoreState } from '../bundles/tracker/Store';
+import React from 'react';
 
 import './matchers';
 
@@ -31,12 +23,8 @@ function name(klass: any) {
   return klass.displayName || klass.name || klass.toString();
 }
 
-interface Children {
-  children: React.ReactNode;
-}
-
 function createMockReactClass(Klass: any) {
-  return class extends React.Component<Children> {
+  return class MockClass extends React.Component<React.PropsWithChildren> {
     static displayName = `Mock${name(Klass)}`;
     static propTypes = { ...Klass.propTypes };
     static contextTypes = { ...Klass.contextTypes };
@@ -48,7 +36,7 @@ function createMockReactClass(Klass: any) {
 }
 
 function createWrappedReactClass(Klass: any) {
-  return class extends React.Component {
+  return class WrappedClass extends React.Component {
     static displayName = `Mock${name(Klass)}`;
     static propTypes = { ...Klass.propTypes };
     static contextTypes = { ...Klass.contextTypes };
@@ -78,45 +66,3 @@ export function wrapComponent(componentClass: any): ReturnType<typeof createWrap
 
   return wrappedComponentClass;
 }
-
-let emptyState: StoreState;
-
-let store: Store<StoreState>;
-const MOCKED_STATE = Symbol('MOCKED_STATE');
-
-const mockedThunk = (_: any) => (next: (action: any) => any) => (action: any) => {
-  if (typeof action === 'function') {
-    // TODO: display warning for unknown thunks
-  } else {
-    return next(action);
-  }
-};
-
-beforeEach(() => {
-  store = createStore((state: StoreState = emptyState, action: AnyAction) => {
-    if (action.type === MOCKED_STATE) {
-      return action.newState;
-    } else {
-      return combinedReducer(state, action);
-    }
-  }, applyMiddleware(mockedThunk));
-  emptyState = store.getState();
-});
-
-export function mockState(initialState: Partial<StoreState>): void {
-  store.dispatch({ type: MOCKED_STATE, newState: { ...emptyState, ...initialState } });
-}
-
-export function shallowWithState(...[element, options]: Parameters<typeof shallow>): ReturnType<typeof shallow> {
-  return shallow(<Provider store={store}>{element}</Provider>, options);
-}
-
-export function mountWithState(...[element, options]: Parameters<typeof mount>): ReturnType<typeof mount> {
-  return mount(<Provider store={store}>{element}</Provider>, options);
-}
-
-Enzyme.configure({ adapter: new Adapter() });
-
-beforeEach(() => {
-  setAPIRoot('http://testserver/');
-});

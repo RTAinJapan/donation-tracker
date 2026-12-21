@@ -1,22 +1,21 @@
 import os
 
-from tracker import ajax_lookup_channels
-
-DOMAIN = 'testserver'
+SITE_ID = 1
 SECRET_KEY = 'ForTestingPurposesOnly'
 INSTALLED_APPS = [
+    'daphne',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.admin',
     'django.contrib.staticfiles',
+    'django.contrib.sites',
     'channels',
     'post_office',
     'paypal.standard.ipn',
     'tracker',
     'timezone_field',
-    'ajax_select',
     'mptt',
 ]
 DATABASES = {
@@ -26,6 +25,7 @@ DATABASES = {
         'OPTIONS': {'timeout': 5},
     },
 }
+SILENCED_SYSTEM_CHECKS = ['models.W042', 'tracker.I118']
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(os.path.dirname(__file__), 'static')
 MEDIA_ROOT = os.path.join(os.path.dirname(__file__), 'media')
@@ -61,12 +61,25 @@ MIDDLEWARE = (
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.common.CommonMiddleware',
 )
-AJAX_LOOKUP_CHANNELS = ajax_lookup_channels.AJAX_LOOKUP_CHANNELS
-CACHES = {'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache',}}
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.InMemoryStorage'},
+    'staticfiles': {
+        'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
+    },
+}
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
+    }
+}
 ASGI_APPLICATION = 'tests.routing.application'
-CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
-SWEEPSTAKES_URL = 'https://example.com/'
+CHANNEL_LAYERS = {'default': {'BACKEND': 'tests.channel_msgpack_layer.MsgPackLayer'}}
 TEST_OUTPUT_DIR = 'test-results'
+
+PAYPAL_TEST = True
+
+TRACKER_SWEEPSTAKES_URL = 'https://example.com/sweepstakes'
+
 # uncomment this for some additional logging during testing
 # LOGGING = {
 #     'version': 1,

@@ -1,21 +1,13 @@
-import time
-import json
-import urllib
 import datetime
-import dateutil.parser
-import re
+import json
 import math
+import re
+import time
+import urllib
 
 from django.core.management.base import CommandError
 
-from django.conf import settings
-
-import tracker.models as models
-import tracker.viewutil as viewutil
-import tracker.util as util
-import tracker.commandutil as commandutil
-
-_settingsKey = 'GIANTBOMB_API_KEY'
+from tracker import commandutil, models, settings, util, viewutil
 
 
 class Command(commandutil.TrackerCommand):
@@ -30,9 +22,7 @@ class Command(commandutil.TrackerCommand):
         parser.add_argument(
             '-k',
             '--api-key',
-            help='specify the api key to use (You can also set "{0}" in settings.py)'.format(
-                _settingsKey
-            ),
+            help='specify the api key to use (You can also set "TRACKER_GIANTBOMB_API_KEY" in settings.py)',
             required=False,
             default=None,
         )
@@ -124,7 +114,7 @@ class Command(commandutil.TrackerCommand):
     def parse_query_results(self, searchResult):
         parsedReleaseDate = None
         if searchResult['original_release_date'] is not None:
-            parsedReleaseDate = dateutil.parser.parse(
+            parsedReleaseDate = datetime.datetime.fromisoformat(
                 searchResult['original_release_date']
             ).year
         return dict(
@@ -336,13 +326,11 @@ class Command(commandutil.TrackerCommand):
 
         self.apiKey = options['api_key']
         if options['api_key'] is None:
-            self.apiKey = getattr(settings, _settingsKey, None)
+            self.apiKey = settings.TRACKER_GIANTBOMB_API_KEY
 
         if not self.apiKey:
             raise CommandError(
-                'No API key was supplied, and {0} was not set in settings.py, cannot continue.'.format(
-                    _settingsKey
-                )
+                'No API key was supplied, and TRACKER_GIANTBOMB_API_KEY was not set in settings.py, cannot continue.'
             )
 
         filterRegex = None
@@ -368,7 +356,7 @@ class Command(commandutil.TrackerCommand):
         throttleFloat = float(options['throttle_rate'])
         throttleSeconds = int(options['throttle_rate'])
         throttleMicroseconds = int(
-            (throttleFloat - math.floor(throttleFloat)) * (10 ** 9)
+            (throttleFloat - math.floor(throttleFloat)) * (10**9)
         )
         throttleRate = datetime.timedelta(
             seconds=throttleSeconds, microseconds=throttleMicroseconds
@@ -387,7 +375,7 @@ class Command(commandutil.TrackerCommand):
                 if nextAPICallTime > datetime.datetime.now():
                     waitDelta = nextAPICallTime - datetime.datetime.now()
                     waitTime = max(
-                        0.0, (waitDelta.seconds + waitDelta.microseconds / (10.0 ** 9))
+                        0.0, (waitDelta.seconds + waitDelta.microseconds / (10.0**9))
                     )
                     self.message(
                         'Wait {0} seconds for next url call'.format(waitTime), 2
@@ -424,7 +412,7 @@ class Command(commandutil.TrackerCommand):
                                 run.giantbomb_id, cleanedName
                             )
                         )
-                    self.message('Searching for {0}'.format(cleanedName))
+                    self.message('Searching for "{0}"'.format(cleanedName))
                     self.message('(url={0})'.format(searchUrl), 2)
                     data = json.loads(urllib.request.urlopen(searchUrl).read())
                     lastApiCallTime = datetime.datetime.now()
@@ -432,7 +420,7 @@ class Command(commandutil.TrackerCommand):
                     if self.response_good(data):
                         self.process_search(run, cleanedName, data['results'])
             else:
-                self.message('Run {0} does not match filters.'.format(run.name), 2)
+                self.message('Run "{0}" does not match filters.'.format(run.name), 2)
 
         if self.foundAmbigiousSearched:
             self.message(

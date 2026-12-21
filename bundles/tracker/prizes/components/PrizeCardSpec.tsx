@@ -1,30 +1,43 @@
-import * as React from 'react';
+import React from 'react';
+import { Provider } from 'react-redux';
+import { Route, Routes } from 'react-router-dom';
+import { StaticRouter } from 'react-router-dom/server';
+import { fireEvent, render } from '@testing-library/react';
 
-import { getFixturePrize } from '../../../../spec/fixtures/Prize';
-import { mockState, mountWithState } from '../../../../spec/Suite';
+import { processPrize } from '@public/apiv2/Processors';
+import { store } from '@public/apiv2/Store';
+
+import { getFixturePrize } from '@spec/fixtures/Prize';
+
 import PrizeCard from './PrizeCard';
 
 describe('PrizeCard', () => {
   let subject;
 
-  beforeEach(() => {
-    mockState({ prizes: { loading: false, prizes: { 123: getFixturePrize({ imageFile: 'foo' }) } } });
-  });
-
   it('displays "No Image Found" if an error occurs while loading the image', () => {
-    subject = render();
+    subject = renderComponent();
 
-    subject.find('img').simulate('error');
-    subject.update();
-    expect(subject.find('img')).not.toExist();
-    expect(subject.text()).toContain('No Image Provided');
+    fireEvent.error(subject.queryByRole('img')!);
+    expect(subject.queryByRole('img')).toBeNull();
+    expect(subject.getByText('No Image Provided')).not.toBeNull();
   });
 
-  function render(props = {}) {
+  function renderComponent(props: Partial<React.ComponentProps<typeof PrizeCard>> = {}) {
     const defaultProps = {
-      prizeId: '123',
+      prize: processPrize(getFixturePrize()),
+      currency: 'USD',
     };
 
-    return mountWithState(<PrizeCard {...defaultProps} {...props} />);
+    const prize = props.prize || defaultProps.prize;
+
+    return render(
+      <Provider store={store}>
+        <StaticRouter location={`/${prize.event}`}>
+          <Routes>
+            <Route path="/:eventId" element={<PrizeCard {...defaultProps} {...props} />} />
+          </Routes>
+        </StaticRouter>
+      </Provider>,
+    );
   }
 });

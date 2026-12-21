@@ -1,36 +1,37 @@
 import datetime
 from itertools import groupby
+from typing import Any, Collection, Iterable, Mapping, Optional, Sequence
 
-import pytz
-from django.conf import settings
-from django.contrib import messages
-from django.contrib.admin import register
+import post_office.mail
+import post_office.models
+from django.contrib import admin, messages
 from django.contrib.auth.decorators import permission_required
-from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseRedirect, Http404, HttpResponse
+from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ObjectDoesNotExist
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
-from django.urls import reverse, path
-from tracker import (
-    search_filters,
-    forms,
-    logutil,
-    prizemail,
-    viewutil,
-    models,
-)
+from django.template import Context, Engine, Template
+from django.urls import path, reverse
+from django.utils.decorators import method_decorator
 
-from .filters import PrizeListFilter
-from .forms import PrizeWinnerForm, DonorPrizeEntryForm, PrizeForm, PrizeKeyImportForm
+from tracker import forms, models, settings, util, viewutil
+
+from ..util import build_public_url
+from .filters import PrizeLifecycleFilter, PrizeListFilter
+from .forms import PrizeKeyImportForm
 from .inlines import PrizeWinnerInline
 from .util import (
     CustomModelAdmin,
+    EventArchivedMixin,
+    RelatedUserMixin,
     mass_assign_action,
 )
 
 
-@register(models.PrizeWinner)
-class PrizeWinnerAdmin(CustomModelAdmin):
-    form = PrizeWinnerForm
+@admin.register(models.PrizeClaim)
+class PrizeWinnerAdmin(EventArchivedMixin, CustomModelAdmin):
+    autocomplete_fields = ('winner', 'prize')
+    event_child_fields = ('prize',)
     search_fields = ['prize__name', 'winner__email']
     list_display = ['__str__', 'prize', 'winner']
     readonly_fields = [
@@ -44,7 +45,7 @@ class PrizeWinnerAdmin(CustomModelAdmin):
                     'prize',
                     'winner',
                     'winner_email',
-                    'emailsent',
+                    'winneremailsent',
                     'pendingcount',
                     'acceptcount',
                     'declinecount',
@@ -70,17 +71,15 @@ class PrizeWinnerAdmin(CustomModelAdmin):
     def winner_email(self, obj):
         return obj.winner.email
 
-    def get_queryset(self, request):
-        params = {}
-        if not request.user.has_perm('tracker.can_edit_locked_events'):
-            params['locked'] = False
-        return search_filters.run_model_query('prizewinner', params, user=request.user)
+    def get_event_filter_key(self):
+        return 'prize__event'
 
 
-@register(models.DonorPrizeEntry)
-class DonorPrizeEntryAdmin(CustomModelAdmin):
-    form = DonorPrizeEntryForm
+@admin.register(models.DonorPrizeEntry)
+class DonorPrizeEntryAdmin(EventArchivedMixin, CustomModelAdmin):
+    autocomplete_fields = ('donor', 'prize')
     model = models.DonorPrizeEntry
+    event_child_fields = ('prize',)
     search_fields = [
         'prize__name',
         'donor__email',
@@ -88,40 +87,135 @@ class DonorPrizeEntryAdmin(CustomModelAdmin):
         'donor__firstname',
         'donor__lastname',
     ]
-    list_display = ['prize', 'donor', 'weight']
+    list_display = ['prize', 'donor']
     list_filter = ['prize__event']
     fieldsets = [
-        (None, {'fields': ['donor', 'prize', 'weight']}),
+        (None, {'fields': ['donor', 'prize']}),
     ]
 
-    def get_queryset(self, request):
-        params = {}
-        if not request.user.has_perm('tracker.can_edit_locked_events'):
-            params['locked'] = False
-        return search_filters.run_model_query('prizeentry', params, user=request.user)
+
+def _validate_template(
+    template: post_office.models.EmailTemplate,
+    template_context: Mapping[str, Any],
+    possibly_unused: Optional[Iterable[str]] = None,
+) -> Optional[HttpResponse]:
+    engine = Engine(string_if_invalid='`__invalid_variable__: %s`')
+    subject_template = Template(
+        template.subject,
+        engine=engine,
+    )
+    text_template = Template(
+        template.content,
+        engine=engine,
+    )
+    html_template = Template(
+        template.html_content,
+        engine=engine,
+    )
+    subject_used_variables = set()
+    text_used_variables = set()
+    html_used_variables = set()
+    possibly_unused = set(possibly_unused or [])
+
+    def subject_used(k):
+        def _inner():
+            subject_used_variables.add(k)
+            return template_context[k]
+
+        return _inner
+
+    def text_used(k):
+        def _inner():
+            text_used_variables.add(k)
+            return template_context[k]
+
+        return _inner
+
+    def html_used(k):
+        def _inner():
+            html_used_variables.add(k)
+            return template_context[k]
+
+        return _inner
+
+    subject_result = subject_template.render(
+        Context({k: subject_used(k) for k in template_context})
+    )
+    text_result = text_template.render(
+        Context({k: text_used(k) for k in template_context})
+    )
+    html_result = html_template.render(
+        Context({k: html_used(k) for k in template_context})
+    )
+
+    # special case for backwards compatibility
+    if 'prize_wins' in possibly_unused:
+        for used in [subject_used_variables, text_used_variables, html_used_variables]:
+            if 'prize_wins' in used:
+                used.add('claims')
+
+    if (
+        text_used_variables
+        and html_used_variables
+        and text_used_variables != html_used_variables
+    ):
+        return HttpResponse(
+            f'Could not send email with that template, text and html used different variables:\n{", ".join(text_used_variables ^ html_used_variables)}',
+            content_type='text/plain; charset=UTF-8',
+            status=400,
+        )
+
+    used_variables = subject_used_variables | text_used_variables | html_used_variables
+
+    if required := (set(template_context) - used_variables - possibly_unused):
+        return HttpResponse(
+            f'Could not send email with that template, the following variables were not used:\n{", ".join(required)}',
+            content_type='text/plain; charset=UTF-8',
+            status=400,
+        )
+
+    if (
+        '__invalid_variable__' in subject_result
+        or '__invalid_variable__' in text_result
+        or '__invalid_variable__' in html_result
+    ):
+        return HttpResponse(
+            f'Could not send email, template had at least one invalid lookup:\n\nSubject: {subject_result}\n\n{text_result}\n\n{html_result}',
+            content_type='text/plain; charset=UTF-8',
+            status=400,
+        )
+    else:
+        return None
 
 
-@register(models.Prize)
-class PrizeAdmin(CustomModelAdmin):
-    form = PrizeForm
+@admin.register(models.Prize)
+class PrizeAdmin(EventArchivedMixin, RelatedUserMixin, CustomModelAdmin):
+    autocomplete_fields = (
+        'handler',
+        'event',
+        'startrun',
+        'endrun',
+        'allowed_prize_countries',
+        'disallowed_prize_regions',
+        'tags',
+    )
+    related_user_fields = ('handler',)
     list_display = (
         'name',
-        'category',
-        'bidrange',
+        'tags_',
+        'minimumbid',
         'games',
         'start_draw_time',
         'end_draw_time',
         'sumdonations',
         'randomdraw',
         'event',
-        'winners_',
         'provider',
         'handler',
         'key_code',
-        'claimed',
-        'unclaimed',
+        'lifecycle',
     )
-    list_filter = ('event', 'category', 'state', PrizeListFilter)
+    list_filter = ('event', 'state', PrizeListFilter, PrizeLifecycleFilter)
     fieldsets = [
         (
             None,
@@ -130,15 +224,16 @@ class PrizeAdmin(CustomModelAdmin):
                     'name',
                     'description',
                     'shortdescription',
+                    'tags',
                     'image',
                     'altimage',
                     'imagefile',
                     'event',
-                    'category',
                     'requiresshipping',
                     'handler',
                     'handler_email',
                     'key_code',
+                    'lifecycle',
                 ]
             },
         ),
@@ -164,9 +259,7 @@ class PrizeAdmin(CustomModelAdmin):
                 'classes': ['collapse'],
                 'fields': [
                     'maxwinners',
-                    'maxmultiwin',
                     'minimumbid',
-                    'maximumbid',
                     'sumdonations',
                     'randomdraw',
                     'startrun',
@@ -186,60 +279,40 @@ class PrizeAdmin(CustomModelAdmin):
         'shortdescription',
         'provider',
         'handler__username',
-        'handler__email',
-        'handler__last_name',
-        'handler__first_name',
-        'prizewinner__winner__firstname',
-        'prizewinner__winner__lastname',
-        'prizewinner__winner__alias',
-        'prizewinner__winner__email',
+        'tags__name',
     )
     inlines = [PrizeWinnerInline]
-    readonly_fields = ('handler_email', 'maximumbid')
+    readonly_fields = ('handler_email', 'lifecycle')
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+
+        if request.user.has_perm('tracker.view_prizeclaim'):
+            queryset = queryset.time_annotation().claim_annotations()
+        return queryset.prefetch_related('tags', 'claims__winner').select_related(
+            'event',
+            'startrun',
+            'endrun',
+            'handler',
+            'prev_run',
+            'next_run',
+        )
+
+    @admin.display(description='Tags')
+    def tags_(self, obj):
+        return ', '.join(t.name for t in obj.tags.all()) or None
 
     def handler_email(self, obj):
         return obj.handler.email
-
-    def winners_(self, obj):
-        winners = obj.get_winners()
-        if obj.key_code:
-            return len(winners)
-        elif len(winners) > 0:
-            return '; '.join(str(x) for x in winners)
-        else:
-            return 'None'
-
-    def claimed(self, obj):
-        if obj.key_code:
-            return obj.prizekey_set.exclude(prize_winner=None).count()
-        else:
-            return 'N/A'
-
-    def unclaimed(self, obj):
-        if obj.key_code:
-            return obj.prizekey_set.filter(prize_winner=None).count()
-        else:
-            return 'N/A'
-
-    def bidrange(self, obj):
-        s = str(obj.minimumbid)
-        if obj.minimumbid != obj.maximumbid:
-            if obj.maximumbid is None:
-                max = 'Infinite'
-            else:
-                max = str(obj.maximumbid)
-            s += ' <--> ' + max
-        return s
-
-    bidrange.short_description = 'Bid Range'
 
     def games(self, obj):
         if obj.startrun is None:
             return ''
         else:
-            s = str(obj.startrun.name_with_category())
+            parts = [obj.startrun.name_with_category]
             if obj.startrun != obj.endrun:
-                s += ' <--> ' + str(obj.endrun.name_with_category())
+                parts.append(obj.endrun.name_with_category)
+            return ' <--> '.join(parts)
 
     def draw_prize_action(self, request, queryset):
         total_num_drawn = 0
@@ -247,7 +320,7 @@ class PrizeAdmin(CustomModelAdmin):
         for prize in queryset:
             from ..tasks import draw_prize
 
-            if getattr(settings, 'HAS_CELERY', False):
+            if settings.TRACKER_HAS_CELERY:
                 draw_prize.delay(prize.pk)
                 total_queued += 1
             else:
@@ -264,6 +337,7 @@ class PrizeAdmin(CustomModelAdmin):
     draw_prize_action.short_description = 'Draw winner(s) for the selected prizes'
 
     def import_keys_action(self, request, queryset):
+        queryset = queryset.filter(event__archived=False)
         if queryset.count() != 1 or not queryset[0].key_code:
             self.message_user(
                 request,
@@ -299,33 +373,96 @@ class PrizeAdmin(CustomModelAdmin):
         set_state_denied,
     ]
 
-    def get_queryset(self, request):
-        params = {'feed': 'all'}
-        if not request.user.has_perm('tracker.can_edit_locked_events'):
-            params['locked'] = False
-        return search_filters.run_model_query('prize', params, user=request.user)
+    def get_list_display(self, request):
+        list_display = list(super().get_list_display(request))
+        if (
+            not request.user.has_perm('tracker.view_prizeclaim')
+            and 'lifecycle' in list_display
+        ):
+            list_display.remove('lifecycle')
+        return list_display
+
+    def get_list_filter(self, request):
+        list_filter = list(super().get_list_filter(request))
+        if not request.user.has_perm('tracker.view_prizeclaim') and (
+            lifecycle := next(
+                (
+                    f
+                    for f in list_filter
+                    if getattr(f, 'parameter_name', None) == 'lifecycle'
+                ),
+                None,
+            )
+        ):
+            list_filter.remove(lifecycle)
+        return list_filter
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if not request.user.has_perm('tracker.view_prizeclaim'):
+            for s in fieldsets:
+                if 'lifecycle' in s[1]['fields']:
+                    s[1]['fields'].remove('lifecycle')
+        return fieldsets
 
     def get_readonly_fields(self, request, obj=None):
-        ret = list(self.readonly_fields)
+        readonly_fields = tuple(super().get_readonly_fields(request, obj))
         if obj and obj.key_code:
-            ret.append('maxwinners')
-            ret.append('maxmultiwin')
-        return ret
+            readonly_fields += ('maxwinners', 'requiresshipping')
 
-    @staticmethod
-    @permission_required(('tracker.change_prize', 'tracker.add_prize_key'))
-    def prize_key_import(request, prize):
+        if not (
+            request.user.has_perm('tracker.can_search_for_user')
+            or request.user.has_perm('auth.view_user')
+        ):
+            readonly_fields += ('handler',)
+
+        return readonly_fields
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if obj is None:
+            if (e := form.base_fields['event'].initial) and (
+                (pc := form.base_fields['event'].queryset.get(pk=e).prizecoordinator_id)
+            ):
+                form.base_fields['handler'].initial = pc
+            form.base_fields['acceptemailsent'].initial = True
+            form.base_fields['state'].initial = 'ACCEPTED'
+        return form
+
+    def get_inlines(self, request, obj):
+        if obj is None:
+            return []
+        return super().get_inlines(request, obj)
+
+    def add_view(self, request, form_url='', extra_context=None):
+        """
+        this is a weird wrinkle, but it's probably better to make it super obvious why adding a prize doesn't work
+        rather than having people wondering why the add button isn't showing up (even if it's documented)
+        """
+        if not request.user.has_perm('tracker.can_search_for_user'):
+            messages.error(
+                request, 'Cannot add prize without `can_search_for_user` permission'
+            )
+            return HttpResponseRedirect(
+                request.META.get(
+                    'HTTP_REFERER', reverse('admin:tracker_prize_changelist')
+                )
+            )
+        return super().add_view(request, form_url, extra_context)
+
+    @method_decorator(
+        permission_required(
+            ('tracker.change_prize', 'tracker.add_prize_key'), raise_exception=True
+        )
+    )
+    def prize_key_import(self, request, prize):
         try:
-            prize = models.Prize.objects.get(pk=prize)
+            prize = models.Prize.objects.get(pk=prize, event__archived=False)
         except models.Prize.DoesNotExist:
             raise Http404
         if not prize.key_code:
             messages.error(request, 'Cannot import prize keys to non key prizes.')
             return HttpResponseRedirect(reverse('admin:tracker_prize_changelist'))
-        if prize.event.locked and not request.user.has_perm(
-            'tracker.can_edit_locked_events'
-        ):
-            raise PermissionDenied
         form = PrizeKeyImportForm(
             data=request.POST if request.method == 'POST' else None
         )
@@ -338,7 +475,7 @@ class PrizeAdmin(CustomModelAdmin):
             )
             prize.save()
             count = len(form.cleaned_data['keys'])
-            logutil.change(request, prize, 'Added %d key(s).' % count)
+            self.log_change(request, prize, 'Added %d key(s).' % count)
             messages.info(request, '%d key(s) added to prize.' % count)
             return HttpResponseRedirect(reverse('admin:tracker_prize_changelist'))
         return render(
@@ -362,10 +499,43 @@ class PrizeAdmin(CustomModelAdmin):
         )
 
     @staticmethod
-    @permission_required('tracker.change_prizewinner')
-    def automail_prize_contributors(request, event=None):
-        if not hasattr(settings, 'EMAIL_HOST'):
-            return HttpResponse('Email not enabled on this server.')
+    def _prize_mail_view_context(request, event, form, title):
+        return {
+            'site_header': 'Donation Tracker',
+            'title': f'{title} for {event}',
+            'breadcrumbs': (
+                (
+                    reverse('admin:app_list', kwargs=dict(app_label='tracker')),
+                    'Tracker',
+                ),
+                (reverse('admin:tracker_event_changelist'), 'Events'),
+                (reverse('admin:tracker_event_change', args=(event.id,)), event.name),
+                (None, title),
+            ),
+            'form': form,
+            'action': request.path,
+        }
+
+    @staticmethod
+    def _prize_contributor_context(
+        request: HttpRequest,
+        event: models.Event,
+        handler: AbstractUser,
+        prizes: Iterable[models.Prize],
+        reply_address: str,
+        /,
+    ):
+        return {
+            'user_index_url': build_public_url(reverse('tracker:user_index'), request),
+            'event': event,
+            'handler': handler,
+            'accepted_prizes': [prize for prize in prizes if prize.state == 'ACCEPTED'],
+            'denied_prizes': [prize for prize in prizes if prize.state == 'DENIED'],
+            'reply_address': reply_address,
+        }
+
+    @method_decorator(permission_required('tracker.change_prize', raise_exception=True))
+    def automail_prize_contributors(self, request, event=None):
         event = viewutil.get_event(event)
 
         if not event.id:
@@ -374,162 +544,138 @@ class PrizeAdmin(CustomModelAdmin):
                 'tracker/eventlist.html',
                 {
                     'events': models.Event.objects.all(),
-                    'pattern': 'admin:automail_prize_contributors',
+                    'pattern': 'admin:tracker_automail_prize_contributors',
                     'subheading': 'Mail Prize Contributors',
+                    'show_drafts': True,
                 },
             )
 
-        prizes = prizemail.prizes_with_submission_email_pending(event)
-        if request.method == 'POST':
-            form = forms.AutomailPrizeContributorsForm(prizes=prizes, data=request.POST)
-            if form.is_valid():
-                prizemail.automail_prize_contributors(
-                    event,
-                    form.cleaned_data['prizes'],
-                    form.cleaned_data['emailtemplate'],
-                    sender=form.cleaned_data['fromaddress'],
-                    replyTo=form.cleaned_data['replyaddress'],
+        prizes = (
+            models.Prize.objects.filter(event=event)
+            .contributor_email_pending()
+            .order_by('handler')
+        )
+        form = forms.AutomailPrizeContributorsForm(
+            prizes, event, data=request.POST if request.method == 'POST' else None
+        )
+        if form.is_valid():
+            prize = form.cleaned_data['prizes'].first()
+            reply_address = form.cleaned_data['reply_address']
+
+            if prize and (
+                resp := _validate_template(
+                    form.cleaned_data['email_template'],
+                    PrizeAdmin._prize_contributor_context(
+                        request, event, prize.handler, [prize], reply_address
+                    ),
                 )
-                viewutil.tracker_log(
-                    'prize',
-                    'Mailed prize contributors',
-                    event=event,
-                    user=request.user,
+            ):
+                return resp
+
+            for handler, handler_prizes in groupby(
+                form.cleaned_data['prizes'].order_by('handler'),
+                key=lambda p: p.handler,
+            ):
+                handler_prizes = list(handler_prizes)
+                context = PrizeAdmin._prize_contributor_context(
+                    request, event, handler, handler_prizes, reply_address
                 )
-                return render(
+
+                post_office.mail.send(
+                    recipients=[handler.email],
+                    sender=form.cleaned_data['from_address'],
+                    template=form.cleaned_data['email_template'],
+                    context=context,
+                    headers={'Reply-to': form.cleaned_data['reply_address']},
+                )
+
+                self.message_user(
                     request,
-                    'admin/tracker/automail_prize_contributors_post.html',
-                    {'prizes': form.cleaned_data['prizes']},
+                    f'Mailed prize handler {handler} for {len(handler_prizes)} prize(s)',
                 )
-        else:
-            form = forms.AutomailPrizeContributorsForm(prizes=prizes)
+
+                for prize in handler_prizes:
+                    self.log_change(request, prize, 'Sent Accept/Deny email.')
+                    prize.acceptemailsent = True
+                    prize.save()
+            return HttpResponseRedirect(reverse('admin:index'))
         return render(
             request,
-            'admin/tracker/automail_prize_contributors.html',
-            {'form': form, 'event': event},
+            'admin/tracker/generic_form.html',
+            PrizeAdmin._prize_mail_view_context(
+                request, event, form, 'Mail Prize Contributors'
+            ),
         )
 
-    @staticmethod
-    @permission_required('tracker.change_prizewinner')
-    def automail_prize_winners(request, event=None):
-        if not hasattr(settings, 'EMAIL_HOST'):
-            return HttpResponse('Email not enabled on this server.')
-
-        event = viewutil.get_event(event)
-
-        if not event.id:
-            return render(
-                request,
-                'tracker/eventlist.html',
-                {
-                    'events': models.Event.objects.all(),
-                    'pattern': 'admin:automail_prize_winners',
-                    'subheading': 'Mail Prize Winners',
-                },
-            )
-
-        import post_office.mail
-
-        prizewinners = prizemail.prize_winners_with_email_pending(event)
-        if request.method == 'POST':
-            form = forms.AutomailPrizeWinnersForm(
-                prizewinners=prizewinners, data=request.POST
-            )
-            if form.is_valid():
-                for winner, prizewins in groupby(
-                    sorted(
-                        form.cleaned_data['prizewinners'], key=lambda p: p.winner.id
-                    ),
-                    lambda p: p.winner,
-                ):
-                    prizewins = list(prizewins)
-
-                    for prizewin in prizewins:
-                        prizewin.create_claim_url(request)
-
-                    format_context = {
-                        'event': event,
-                        'winner': winner,
-                        'prize_wins': prizewins,
-                        'multi': len(prizewins) > 1,
-                        'prize_count': len(prizewins),
-                        'reply_address': form.cleaned_data['replyaddress'],
-                        'accept_deadline': form.cleaned_data['acceptdeadline'],
-                    }
-
-                    post_office.mail.send(
-                        recipients=[winner.email],
-                        sender=form.cleaned_data['fromaddress'],
-                        template=form.cleaned_data['emailtemplate'],
-                        context=format_context,
-                        headers={'Reply-to': form.cleaned_data['replyaddress']},
-                    )
-
-                    for prizewin in prizewins:
-                        prizewin.emailsent = True
-                        # "anywhere on earth" Time Zone is GMT-12
-                        prizewin.acceptdeadline = datetime.datetime.combine(
-                            form.cleaned_data['acceptdeadline']
-                            + datetime.timedelta(days=1),
-                            datetime.time(0, 0),
-                        ).replace(tzinfo=pytz.timezone('Etc/GMT-12'))
-                        prizewin.save()
-
-                viewutil.tracker_log(
-                    'prize',
-                    'Mailed prize winner notifications',
-                    event=event,
-                    user=request.user,
-                )
-                return render(
-                    request,
-                    'admin/tracker/automail_prize_winners_post.html',
-                    {'prizewinners': form.cleaned_data['prizewinners']},
-                )
-        else:
-            form = forms.AutomailPrizeWinnersForm(prizewinners=prizewinners)
-        return render(
-            request, 'admin/tracker/automail_prize_winners.html', {'form': form}
-        )
-
-    @staticmethod
-    @permission_required('tracker.change_prizewinner')
-    def preview_prize_winner_mail(request, prize_winner):
-        # this should really be a helper
-        import post_office.mail
-
+    @method_decorator(permission_required('tracker.change_prize', raise_exception=True))
+    def preview_prize_contributor_mail(self, request, prize, template):
         try:
-            prize_winner = models.PrizeWinner.objects.get(pk=prize_winner)
-        except models.PrizeWinner.DoesNotExist:
+            prize = (
+                models.Prize.objects.contributor_email_pending()
+                .select_related('event', 'handler')
+                .get(pk=prize)
+            )
+            event = prize.event
+            handler = prize.handler
+            prizes = (
+                models.Prize.objects.filter(event=event, handler=prize.handler)
+                .contributor_email_pending()
+                .select_related('event', 'handler')
+            )
+            template = post_office.models.EmailTemplate.objects.get(pk=template)
+        except ObjectDoesNotExist:
             raise Http404
-        if not prize_winner.prize.event.prizewinneremailtemplate:
-            return HttpResponse('event for prize has no prize winner template')
-        prize_winner.create_claim_url(request)
-        format_context = {
-            'event': prize_winner.prize.event,
-            'winner': prize_winner.winner,
-            'prize_wins': [prize_winner],
-            'multi': False,
-            'prize_count': 1,
-            'reply_address': 'preview@example.com',
-            'accept_deadline': prize_winner.accept_deadline_date(),
-        }
+        format_context = PrizeAdmin._prize_contributor_context(
+            request, event, handler, prizes, 'preview@example.com'
+        )
+        if resp := _validate_template(template, format_context):
+            return resp
+        mail = post_office.mail.create(
+            'preview@example.com',
+            template=template,
+            context=format_context,
+            commit=False,
+        )
         return HttpResponse(
-            post_office.mail.create(
-                'preview@example.com',
-                template=prize_winner.prize.event.prizewinneremailtemplate,
-                context=format_context,
-                commit=False,
-            ).html_message,
+            f'Subject: {mail.subject}\n\n{mail.html_message}',
             content_type='text/plain; charset=UTF-8',
         )
 
     @staticmethod
-    @permission_required('tracker.change_prizewinner')
-    def automail_prize_accept_notifications(request, event=None):
-        if not hasattr(settings, 'EMAIL_HOST'):
-            return HttpResponse('Email not enabled on this server.')
+    def _prize_winner_context(
+        event: models.Event,
+        winner: AbstractUser,
+        claims: Collection[models.PrizeClaim],
+        reply_address: str,
+        accept_deadline: str | datetime.date | datetime.datetime,
+        /,
+    ):
+        if isinstance(accept_deadline, datetime.datetime):
+            accept_deadline = accept_deadline.date()
+        return {
+            'event': event,
+            'winner': winner,
+            'claims': claims,
+            'requires_shipping': any(c for c in claims if c.requiresshipping),
+            'reply_address': reply_address,
+            'accept_deadline': accept_deadline,
+            # deprecated
+            'prize_wins': claims,
+            'multi': len(claims) > 1,
+            'prize_count': len(claims),
+        }
 
+    @method_decorator(
+        permission_required(
+            (
+                'tracker.change_prizewinner',
+                'tracker.view_donor',
+                'tracker.change_prize',
+            ),
+            raise_exception=True,
+        )
+    )
+    def automail_prize_winners(self, request, event=None):
         event = viewutil.get_event(event)
 
         if not event.id:
@@ -538,49 +684,161 @@ class PrizeAdmin(CustomModelAdmin):
                 'tracker/eventlist.html',
                 {
                     'events': models.Event.objects.all(),
-                    'pattern': 'admin:automail_prize_accept_notifications',
-                    'subheading': 'Mail Prize Accept Notifications',
+                    'pattern': 'admin:tracker_automail_prize_winners',
+                    'subheading': 'Mail Prize Winners',
+                    'show_drafts': True,
                 },
             )
 
-        prizewinners = prizemail.prizes_with_winner_accept_email_pending(event)
-        if request.method == 'POST':
-            form = forms.AutomailPrizeAcceptNotifyForm(
-                prizewinners=prizewinners, data=request.POST
-            )
-            if form.is_valid():
-                prizemail.automail_winner_accepted_prize(
-                    event,
-                    form.cleaned_data['prizewinners'],
-                    form.cleaned_data['emailtemplate'],
-                    sender=form.cleaned_data['fromaddress'],
-                    replyTo=form.cleaned_data['replyaddress'],
+        claims = (
+            models.PrizeClaim.objects.filter(prize__event=event)
+            .winner_email_pending()
+            .order_by('winner_id')
+        )
+        form = forms.AutomailPrizeWinnersForm(
+            claims, event, data=request.POST if request.method == 'POST' else None
+        )
+        if form.is_valid():
+            claim = form.cleaned_data['claims'].first()
+            accept_deadline = datetime.datetime.combine(
+                form.cleaned_data['accept_deadline'],
+                datetime.time(0, 0),
+            ).replace(tzinfo=util.anywhere_on_earth_tz())
+
+            if claim:
+                claim.create_claim_url(request)
+
+                if resp := _validate_template(
+                    form.cleaned_data['email_template'],
+                    PrizeAdmin._prize_winner_context(
+                        event,
+                        claim.winner,
+                        [claim],
+                        form.cleaned_data['reply_address'],
+                        accept_deadline,
+                    ),
+                    {'prize_wins', 'multi', 'prize_count'},
+                ):
+                    return resp
+
+            for winner, winner_claims in groupby(
+                form.cleaned_data['claims'].order_by('winner_id'),
+                lambda p: p.winner,
+            ):
+                winner_claims = list(winner_claims)
+
+                for claim in winner_claims:
+                    claim.create_claim_url(request)
+
+                post_office.mail.send(
+                    recipients=[claim.winner.email],
+                    sender=form.cleaned_data['from_address'],
+                    template=form.cleaned_data['email_template'],
+                    context=PrizeAdmin._prize_winner_context(
+                        event,
+                        winner,
+                        winner_claims,
+                        form.cleaned_data['reply_address'],
+                        accept_deadline,
+                    ),
+                    headers={'Reply-to': form.cleaned_data['reply_address']},
                 )
-                viewutil.tracker_log(
-                    'prize',
-                    'Mailed prize accept notifications',
-                    event=event,
-                    user=request.user,
-                )
-                return render(
+
+                self.message_user(
                     request,
-                    'admin/tracker/automail_prize_winners_accept_notifications_post.html',
-                    {'prizewinners': form.cleaned_data['prizewinners']},
+                    f'Mailed Donor {claim.winner.email} for {len(winner_claims)} won prize claim(s)',
                 )
-        else:
-            form = forms.AutomailPrizeAcceptNotifyForm(prizewinners=prizewinners)
+
+                for claim in winner_claims:
+                    self.log_change(request, claim, 'Sent winner notification email.')
+                    claim.winneremailsent = True
+                    # "anywhere on earth" Time Zone is GMT-12
+                    claim.acceptdeadline = accept_deadline
+                    claim.save()
+            return HttpResponseRedirect(reverse('admin:index'))
         return render(
             request,
-            'admin/tracker/automail_prize_winners_accept_notifications.html',
-            {'form': form},
+            'admin/tracker/generic_form.html',
+            PrizeAdmin._prize_mail_view_context(
+                request, event, form, 'Mail Prize Winners'
+            ),
+        )
+
+    @method_decorator(
+        permission_required(
+            (
+                'tracker.change_prizewinner',
+                'tracker.view_donor',
+                'tracker.change_prize',
+            ),
+            raise_exception=True,
+        )
+    )
+    def preview_prize_winner_mail(self, request, claim, template):
+        try:
+            claim = (
+                models.PrizeClaim.objects.select_related('prize__event', 'winner')
+                .winner_email_pending()
+                .get(pk=claim)
+            )
+            event = claim.prize.event
+            winner = claim.winner
+            claims = models.PrizeClaim.objects.filter(
+                prize__event=event, winner=winner
+            ).winner_email_pending()
+            template = post_office.models.EmailTemplate.objects.get(pk=template)
+        except ObjectDoesNotExist:
+            raise Http404
+        for claim in claims:
+            claim.create_claim_url(request)
+        format_context = PrizeAdmin._prize_winner_context(
+            event,
+            winner,
+            claims,
+            'preview@example.com',
+            claim.acceptdeadline or (util.utcnow() + datetime.timedelta(days=14)),
+        )
+        if resp := _validate_template(
+            template, format_context, {'prize_wins', 'multi', 'prize_count'}
+        ):
+            return resp
+        mail = post_office.mail.create(
+            'preview@example.com',
+            template=template,
+            context=format_context,
+            commit=False,
+        )
+        return HttpResponse(
+            f'Subject: {mail.subject}\n\n{mail.html_message}',
+            content_type='text/plain; charset=UTF-8',
         )
 
     @staticmethod
-    @permission_required('tracker.change_prizewinner')
-    def automail_prize_shipping_notifications(request, event=None):
-        if not hasattr(settings, 'EMAIL_HOST'):
-            return HttpResponse('Email not enabled on this server.')
+    def _prize_accept_context(
+        request: HttpRequest,
+        event: models.Event,
+        handler: AbstractUser,
+        claims: Sequence[models.PrizeClaim],
+        reply_address: str,
+        /,
+    ):
+        return {
+            'event': event,
+            'user_index_url': build_public_url(reverse('tracker:user_index'), request),
+            'claims': claims,
+            'handler': handler,
+            'reply_address': reply_address,
+            # deprecated
+            'prize_wins': claims,
+            'prize_count': len(claims),
+        }
 
+    @method_decorator(
+        permission_required(
+            ('tracker.change_prizewinner', 'tracker.change_prize'), raise_exception=True
+        )
+    )
+    def automail_prize_accept_notifications(self, request, event=None):
         event = viewutil.get_event(event)
 
         if not event.id:
@@ -589,41 +847,277 @@ class PrizeAdmin(CustomModelAdmin):
                 'tracker/eventlist.html',
                 {
                     'events': models.Event.objects.all(),
-                    'pattern': 'admin:automail_prize_shipping_notifications',
-                    'subheading': 'Mail Prize Shipping Notifications',
+                    'pattern': 'admin:tracker_automail_prize_accept_notifications',
+                    'subheading': 'Mail Prize Accept Notifications',
+                    'show_drafts': True,
                 },
             )
 
-        prizewinners = prizemail.prizes_with_shipping_email_pending(event)
-        if request.method == 'POST':
-            form = forms.AutomailPrizeShippingNotifyForm(
-                prizewinners=prizewinners, data=request.POST
-            )
-            if form.is_valid():
-                prizemail.automail_shipping_email_notifications(
-                    event,
-                    form.cleaned_data['prizewinners'],
-                    form.cleaned_data['emailtemplate'],
-                    sender=form.cleaned_data['fromaddress'],
-                    replyTo=form.cleaned_data['replyaddress'],
-                )
-                viewutil.tracker_log(
-                    'prize',
-                    'Mailed prize shipping notifications',
-                    event=event,
-                    user=request.user,
-                )
-                return render(
+        claims = (
+            models.PrizeClaim.objects.filter(prize__event=event)
+            .accept_email_pending()
+            .order_by('prize__handler')
+        )
+        form = forms.AutomailPrizeAcceptNotifyForm(
+            claims,
+            event,
+            data=request.POST if request.method == 'POST' else None,
+        )
+        if form.is_valid():
+            claim = form.cleaned_data['claims'].first()
+
+            if claim:
+                if resp := _validate_template(
+                    form.cleaned_data['email_template'],
+                    PrizeAdmin._prize_accept_context(
+                        request,
+                        event,
+                        claim.prize.handler,
+                        [claim],
+                        form.cleaned_data['reply_address'],
+                    ),
+                    {'prize_wins', 'event', 'prize_count'},
+                ):
+                    return resp
+
+            for handler, handler_claims in groupby(
+                form.cleaned_data['claims'].order_by('prize__handler'),
+                lambda c: c.prize.handler,
+            ):
+                handler_claims = list(handler_claims)
+
+                context = PrizeAdmin._prize_accept_context(
                     request,
-                    'admin/tracker/automail_prize_winners_shipping_notifications_post.html',
-                    {'prizewinners': form.cleaned_data['prizewinners']},
+                    event,
+                    handler,
+                    handler_claims,
+                    form.cleaned_data['reply_address'],
                 )
-        else:
-            form = forms.AutomailPrizeShippingNotifyForm(prizewinners=prizewinners)
+
+                post_office.mail.send(
+                    recipients=[handler.email],
+                    sender=form.cleaned_data['from_address'],
+                    template=form.cleaned_data['email_template'],
+                    context=context,
+                    headers={'Reply-to': form.cleaned_data['reply_address']},
+                )
+
+                self.message_user(
+                    request,
+                    f'Mailed handler {handler} for {len(handler_claims)} accepted prize claim(s)',
+                )
+
+                for claim in handler_claims:
+                    self.log_change(request, claim, 'Sent accepted claim email.')
+                    claim.acceptemailsentcount = claim.acceptcount
+                    claim.save()
+            return HttpResponseRedirect(reverse('admin:index'))
         return render(
             request,
-            'admin/tracker/automail_prize_winners_shipping_notifications.html',
-            {'form': form},
+            'admin/tracker/generic_form.html',
+            PrizeAdmin._prize_mail_view_context(
+                request, event, form, 'Mail Prize Winners Accept Notifications'
+            ),
+        )
+
+    @method_decorator(
+        permission_required(
+            ('tracker.change_prizewinner', 'tracker.change_prize'), raise_exception=True
+        )
+    )
+    def preview_prize_accept_mail(self, request, claim, template):
+        try:
+            claim = (
+                models.PrizeClaim.objects.select_related(
+                    'prize__event', 'prize__handler'
+                )
+                .accept_email_pending()
+                .get(pk=claim)
+            )
+            event = claim.prize.event
+            handler = claim.prize.handler
+            claims = (
+                models.PrizeClaim.objects.filter(
+                    prize__event=event, prize__handler=handler
+                )
+                .select_related('prize__event', 'prize__handler')
+                .accept_email_pending()
+            )
+            template = post_office.models.EmailTemplate.objects.get(pk=template)
+        except ObjectDoesNotExist:
+            raise Http404
+        for claim in claims:
+            claim.create_claim_url(request)
+        format_context = PrizeAdmin._prize_accept_context(
+            request,
+            event,
+            handler,
+            claims,
+            'preview@example.com',
+        )
+        if resp := _validate_template(
+            template, format_context, {'prize_wins', 'event', 'prize_count'}
+        ):
+            return resp
+        mail = post_office.mail.create(
+            'preview@example.com',
+            template=template,
+            context=format_context,
+            commit=False,
+        )
+        return HttpResponse(
+            f'Subject: {mail.subject}\n\n{mail.html_message}',
+            content_type='text/plain; charset=UTF-8',
+        )
+
+    @staticmethod
+    def _prize_shipped_context(
+        event: models.Event,
+        winner: models.Donor,
+        claims: Sequence[models.PrizeClaim],
+        reply_address: str,
+        /,
+    ):
+        return {
+            'event': event,
+            'claims': claims,
+            'winner': winner,
+            'reply_address': reply_address,
+            'shipped': any(c.requiresshipping for c in claims),
+            'awarded': any(not c.requiresshipping for c in claims),
+            # deprecated
+            'prize_wins': claims,
+            'prize_count': len(claims),
+        }
+
+    @method_decorator(
+        permission_required(
+            (
+                'tracker.change_prizewinner',
+                'tracker.view_donor',
+                'tracker.change_prize',
+            ),
+            raise_exception=True,
+        )
+    )
+    def automail_prize_shipping_notifications(self, request, event=None):
+        event = viewutil.get_event(event)
+
+        if not event.id:
+            return render(
+                request,
+                'tracker/eventlist.html',
+                {
+                    'events': models.Event.objects.all(),
+                    'pattern': 'admin:tracker_automail_prize_shipping_notifications',
+                    'subheading': 'Mail Prize Shipping Notifications',
+                    'show_drafts': True,
+                },
+            )
+
+        claims = (
+            models.PrizeClaim.objects.filter(prize__event=event)
+            .shipped_email_pending()
+            .order_by('winner_id')
+        )
+        form = forms.AutomailPrizeShippedForm(
+            claims, event, data=request.POST if request.method == 'POST' else None
+        )
+        if form.is_valid():
+            claim = form.cleaned_data['claims'].first()
+            claim.create_claim_url(request)
+
+            if claim and (
+                resp := _validate_template(
+                    form.cleaned_data['email_template'],
+                    PrizeAdmin._prize_shipped_context(
+                        event, claim.winner, [claim], form.cleaned_data['reply_address']
+                    ),
+                    {'prize_wins', 'prize_count', 'event', 'shipped', 'awarded'},
+                )
+            ):
+                return resp
+
+            for winner, winner_claims in groupby(
+                form.cleaned_data['claims'].order_by('winner_id'), lambda c: c.winner
+            ):
+                winner_claims = list(winner_claims)
+                for c in winner_claims:
+                    c.create_claim_url(request)
+                post_office.mail.send(
+                    recipients=[winner.email],
+                    sender=form.cleaned_data['from_address'],
+                    template=form.cleaned_data['email_template'],
+                    context=PrizeAdmin._prize_shipped_context(
+                        event, winner, winner_claims, form.cleaned_data['reply_address']
+                    ),
+                    headers={'Reply-to': form.cleaned_data['reply_address']},
+                )
+                self.message_user(
+                    request,
+                    f'Mailed donor {winner.email} for {len(winner_claims)} shipped prize(s)',
+                )
+                for claim in winner_claims:
+                    self.log_change(request, claim, 'Shipping email sent.')
+                    claim.shippingemailsent = True
+                    claim.save()
+            return HttpResponseRedirect(reverse('admin:index'))
+        return render(
+            request,
+            'admin/tracker/generic_form.html',
+            PrizeAdmin._prize_mail_view_context(
+                request, event, form, 'Mail Prize Winner Shipping Notifications'
+            ),
+        )
+
+    @method_decorator(
+        permission_required(
+            (
+                'tracker.change_prizewinner',
+                'tracker.view_donor',
+                'tracker.change_prize',
+            ),
+            raise_exception=True,
+        )
+    )
+    def preview_prize_shipped_email(self, request, claim, template):
+        try:
+            claim = (
+                models.PrizeClaim.objects.select_related('prize__event', 'winner')
+                .shipped_email_pending()
+                .get(pk=claim)
+            )
+            event = claim.prize.event
+            winner = claim.winner
+            claims = (
+                models.PrizeClaim.objects.filter(prize__event=event, winner=winner)
+                .select_related('prize__event', 'winner')
+                .shipped_email_pending()
+            )
+            for c in claims:
+                c.create_claim_url(request)
+            template = post_office.models.EmailTemplate.objects.get(pk=template)
+        except ObjectDoesNotExist:
+            raise Http404
+        format_context = PrizeAdmin._prize_shipped_context(
+            event,
+            winner,
+            claims,
+            'preview@example.com',
+        )
+        if resp := _validate_template(
+            template, format_context, {'prize_wins', 'prize_count', 'event'}
+        ):
+            return resp
+        mail = post_office.mail.create(
+            'preview@example.com',
+            template=template,
+            context=format_context,
+            commit=False,
+        )
+        return HttpResponse(
+            f'Subject: {mail.subject}\n\n{mail.html_message}',
+            content_type='text/plain; charset=UTF-8',
         )
 
     def get_urls(self):
@@ -631,12 +1125,17 @@ class PrizeAdmin(CustomModelAdmin):
             path(
                 'automail_prize_contributors',
                 self.admin_site.admin_view(self.automail_prize_contributors),
-                name='automail_prize_contributors',
+                name='tracker_automail_prize_contributors',
             ),
             path(
                 'automail_prize_contributors/<slug:event>',
                 self.admin_site.admin_view(self.automail_prize_contributors),
-                name='automail_prize_contributors',
+                name='tracker_automail_prize_contributors',
+            ),
+            path(
+                r'preview_prize_contributor_mail/<int:prize>/<int:template>',
+                self.admin_site.admin_view(self.preview_prize_contributor_mail),
+                name='tracker_preview_prize_contributor_mail',
             ),
             path(
                 r'prize_key_import/<int:prize>',
@@ -646,45 +1145,57 @@ class PrizeAdmin(CustomModelAdmin):
             path(
                 'automail_prize_winners',
                 self.admin_site.admin_view(self.automail_prize_winners),
-                name='automail_prize_winners',
+                name='tracker_automail_prize_winners',
             ),
             path(
                 'automail_prize_winners/<slug:event>',
                 self.admin_site.admin_view(self.automail_prize_winners),
-                name='automail_prize_winners',
+                name='tracker_automail_prize_winners',
             ),
             path(
-                r'preview_prize_winner_mail/<int:prize_winner>',
+                r'preview_prize_winner_mail/<int:claim>/<int:template>',
                 self.admin_site.admin_view(self.preview_prize_winner_mail),
-                name='preview_prize_winner_mail',
+                name='tracker_preview_prize_winner_mail',
             ),
             path(
                 'automail_prize_accept_notifications',
                 self.admin_site.admin_view(self.automail_prize_accept_notifications),
-                name='automail_prize_accept_notifications',
+                name='tracker_automail_prize_accept_notifications',
             ),
             path(
                 'automail_prize_accept_notifications/<slug:event>',
                 self.admin_site.admin_view(self.automail_prize_accept_notifications),
-                name='automail_prize_accept_notifications',
+                name='tracker_automail_prize_accept_notifications',
+            ),
+            path(
+                r'preview_prize_accept_mail/<int:claim>/<int:template>',
+                self.admin_site.admin_view(self.preview_prize_accept_mail),
+                name='tracker_preview_prize_accept_mail',
             ),
             path(
                 'automail_prize_shipping_notifications',
                 self.admin_site.admin_view(self.automail_prize_shipping_notifications),
-                name='automail_prize_shipping_notifications',
+                name='tracker_automail_prize_shipping_notifications',
             ),
             path(
                 'automail_prize_shipping_notifications/<slug:event>',
                 self.admin_site.admin_view(self.automail_prize_shipping_notifications),
-                name='automail_prize_shipping_notifications',
+                name='tracker_automail_prize_shipping_notifications',
+            ),
+            path(
+                r'preview_prize_shipping_mail/<int:claim>/<int:template>',
+                self.admin_site.admin_view(self.preview_prize_shipped_email),
+                name='tracker_preview_prize_shipped_mail',
             ),
         ]
 
 
-@register(models.PrizeKey)
+@admin.register(models.PrizeKey)
 class PrizeKeyAdmin(CustomModelAdmin):
-    readonly_fields = (
-        'prize',
-        'prize_winner',
-        'key',
-    )  # don't allow editing of anything by default
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    # these keys should be handled by the import script

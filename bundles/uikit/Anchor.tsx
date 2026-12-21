@@ -1,19 +1,19 @@
-import * as React from 'react';
-import classNames from 'classnames';
+import React from 'react';
+import cn from 'classnames';
 import { Link } from 'react-router-dom';
 
 import styles from './Anchor.mod.css';
 
 type AnchorProps = {
-  href: string;
+  href?: string;
   target?: string;
   rel?: string;
-  className?: string;
+  className?: cn.Argument;
   children: React.ReactNode;
 };
 
 const Anchor = (props: AnchorProps) => {
-  const { children, className, href, ...linkProps } = props;
+  const { children, className, href = '', ...linkProps } = props;
 
   const isLocal = !/(?:^[a-z][a-z0-9+.-]*:|\/\/)/.test(href);
 
@@ -23,7 +23,7 @@ const Anchor = (props: AnchorProps) => {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className={classNames(styles.anchor, 'block-external', className)}
+        className={cn(styles.anchor, 'block-external', className)}
         {...linkProps}>
         {children}
       </a>
@@ -31,7 +31,7 @@ const Anchor = (props: AnchorProps) => {
   }
 
   return (
-    <Link to={href} {...linkProps} className={classNames(styles.anchor, className)}>
+    <Link to={href} {...linkProps} className={cn(styles.anchor, className)}>
       {children}
     </Link>
   );
