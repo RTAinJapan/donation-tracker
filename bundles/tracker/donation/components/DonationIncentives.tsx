@@ -57,7 +57,7 @@ const DonationIncentives = (props: DonationIncentivesProps) => {
               value={search}
               onChange={setSearch}
               name="filter"
-              placeholder="インセンティブを絞り込む"
+              placeholder="寄付額投票を絞り込む"
               marginless
             />
             <div className={styles.results}>
@@ -103,7 +103,7 @@ const DonationIncentives = (props: DonationIncentivesProps) => {
           fullwidth
           onClick={setShowFormTrue}
           data-testid="addincentives-button">
-          {bids.length > 0 ? '別のインセンティブを追加' : 'インセンティブを追加'}
+          {bids.length > 0 ? '別の寄付額投票を追加' : '寄付額投票を追加'}
         </Button>
       )}
     </div>

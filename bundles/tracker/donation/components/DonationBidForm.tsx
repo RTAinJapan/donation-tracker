@@ -124,7 +124,7 @@ const DonationBidForm = (props: DonationBidFormProps) => {
       <CurrencyInput
         value={Math.min(allocatedAmount, remainingDonationTotal)}
         name="incentiveBidAmount"
-        label="インセンティブに加える金額"
+        label="寄付額投票に加える金額"
         currency={event.paypalcurrency}
         hint={
           <React.Fragment>

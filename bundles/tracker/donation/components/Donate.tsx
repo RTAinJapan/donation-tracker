@@ -273,10 +273,9 @@ function Internal({ event }: { event: Event }) {
         hasItems(bids) && (
           <section className={styles.section}>
             <ErrorAlert errors={allErrors?.bids} />
-            <Header size={Header.Sizes.H3}>インセンティブ</Header>
+            <Header size={Header.Sizes.H3}>寄付額投票</Header>
             <Text>
-              寄付によるインセンティブによって、RTA
-              のプレイ内容を変化させることができます。あなたの寄付をインセンティブに加えてみませんか？
+              寄付額投票では、寄付で RTA のプレイ内容を変えられます。あなたの寄付を寄付額投票に加えてみませんか？
             </Text>
             <DonationIncentives
               className={styles.incentives}

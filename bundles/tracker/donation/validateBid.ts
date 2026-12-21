@@ -6,7 +6,7 @@ import { sum } from '@public/util/reduce';
 import { DonationFormEntry } from '@tracker/donation/validateDonation';
 
 export const BidErrors = {
-  NO_INCENTIVE: '投票はインセンティブに割り当ててください。',
+  NO_INCENTIVE: '寄付額投票を選んでください。',
   NO_CHOICE: '投票では選択肢を選んでください。',
   NO_AMOUNT: '投票金額を入力してください。',
 
@@ -18,8 +18,8 @@ export const BidErrors = {
   NO_CUSTOM_CHOICE: '選択肢の内容を入力してください。',
   CUSTOM_CHOICE_LENGTH: (maxLength: number) => `新しい選択肢は ${maxLength} 文字以下にしてください。`,
 
-  INVALID: 'インセンティブが一致しません。不具合として報告してください。',
-  INVALID_PARENT: '親のインセンティブが一致しません。不具合として報告してください。',
+  INVALID: '寄付額投票が一致しません。不具合として報告してください。',
+  INVALID_PARENT: '親の寄付額投票が一致しません。不具合として報告してください。',
 };
 
 export default function validateBid(
