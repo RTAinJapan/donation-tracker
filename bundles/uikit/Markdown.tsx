@@ -15,10 +15,18 @@ type MarkdownProps = {
 //
 // The types defined here effectively allow users to write paragraphs of text
 // with emphasized inline elements.
-const DEFAULT_ALLOWED_NODE_TYPES = ['text', 'break', 'paragraph', 'emphasis', 'strong', 'list', 'link', 'inlineCode'];
+//
+// These are HTML tag names, not markdown node types.
+const DEFAULT_ALLOWED_ELEMENTS = ['br', 'p', 'em', 'strong', 'ul', 'ol', 'li', 'a', 'code'];
 
-const DEFAULT_RENDERERS = {
-  link: Anchor,
+// `node` is the syntax tree node that react-markdown passes to every custom
+// component. `Anchor` forwards unknown props to the DOM, so drop it here.
+const MarkdownLink = ({ node: _node, ...props }: React.ComponentProps<typeof Anchor> & { node?: unknown }) => (
+  <Anchor {...props} />
+);
+
+const DEFAULT_COMPONENTS = {
+  a: MarkdownLink,
 };
 
 /**
@@ -36,8 +44,8 @@ const Markdown = (props: MarkdownProps) => {
   return (
     <ReactMarkdown
       className={cn(className)}
-      allowedElements={DEFAULT_ALLOWED_NODE_TYPES}
-      components={DEFAULT_RENDERERS}
+      allowedElements={DEFAULT_ALLOWED_ELEMENTS}
+      components={DEFAULT_COMPONENTS}
       unwrapDisallowed>
       {children}
     </ReactMarkdown>
