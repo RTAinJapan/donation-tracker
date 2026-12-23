@@ -42,7 +42,7 @@ export const FILTER_ITEMS: FilterTabItem[] = [
     color: 'default',
     // TODO(faulty): Better represent anonymous donations so they actually have a
     // flag instead of having to check the name like this.
-    predicate: donation => donation.donor_name === '(Anonymous)' || donation.donor_name === '',
+    predicate: donation => donation.donor_name === '(匿名)' || donation.donor_name === '',
   },
   {
     type: 'filter',

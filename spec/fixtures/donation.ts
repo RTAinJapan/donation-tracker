@@ -4,7 +4,7 @@ export function getFixtureDonation(overrides?: Partial<APIDonation>): APIDonatio
   return {
     type: 'donation',
     id: 1,
-    donor_name: '(Anonymous)',
+    donor_name: '(匿名)',
     event: 1,
     domain: 'PAYPAL',
     transactionstate: 'COMPLETED',
