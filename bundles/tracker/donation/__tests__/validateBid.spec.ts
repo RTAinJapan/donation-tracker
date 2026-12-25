@@ -34,6 +34,13 @@ describe('validateBid', () => {
   });
 
   describe('validating amount', () => {
+    it('asks for the donation amount first when it is not set', () => {
+      const bid: DonationPostBid = { id: challenge.id, amount: 0 };
+
+      const validation = validateBid('USD', bid, challenge, { ...donation, amount: undefined }, null);
+      expect(validation?.data).toEqual({ amount: BidErrors.NO_DONATION_AMOUNT });
+    });
+
     it('fails when amount is lower than allowed minimum', () => {
       const bid: DonationPostBid = {
         id: challenge.id,

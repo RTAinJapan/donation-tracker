@@ -9,6 +9,7 @@ export const BidErrors = {
   NO_INCENTIVE: '寄付額投票を選んでください。',
   NO_CHOICE: '投票では選択肢を選んでください。',
   NO_AMOUNT: '投票金額を入力してください。',
+  NO_DONATION_AMOUNT: '先に寄付金額を入力してください。',
 
   AMOUNT_MINIMUM: (min: number, currency: string) =>
     `金額は ${CurrencyUtils.asCurrency(min, { currency })} 以上にしてください。`,
@@ -34,10 +35,12 @@ export default function validateBid(
 
   const errors: Record<string, string> = {};
 
-  if (newBid.amount < 1) {
+  if (!donation.amount) {
+    errors['amount'] = BidErrors.NO_DONATION_AMOUNT;
+  } else if (newBid.amount < 1) {
     errors['amount'] = BidErrors.AMOUNT_MINIMUM(1, currency);
   }
-  if (newBid.amount > remainingTotal) {
+  if (donation.amount && newBid.amount > remainingTotal) {
     errors['amount'] = BidErrors.AMOUNT_MAXIMUM(remainingTotal, currency);
   }
 
