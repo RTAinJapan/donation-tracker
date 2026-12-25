@@ -39,19 +39,15 @@ const DonationBidForm = (props: DonationBidFormProps) => {
   const remainingDonationTotal = donation.amount != null ? donation.amount - allocatedTotal : 0;
   const remainingDonationTotalString = eventCurrency(remainingDonationTotal);
 
-  const [allocatedAmount, setAllocatedAmount] = React.useState(remainingDonationTotal);
+  // fork: 寄付金額より先に寄付額投票を選べるので、投票金額を変更するまでは残りの金額に合わせる
+  const [enteredAmount, setEnteredAmount] = React.useState<number | null>(null);
+  const allocatedAmount = Math.min(enteredAmount ?? remainingDonationTotal, remainingDonationTotal);
   const [selectedChoiceId, setSelectedChoiceId] = React.useState<number | null>(null);
   const [customOptionSelected, setCustomOptionSelected] = React.useState(false);
   const [customOption, setCustomOption] = React.useState('');
 
   const incentive = bids.find(b => b.id === incentiveId)!;
   const option = incentive.options?.find(o => o.id === selectedChoiceId) ?? null;
-
-  React.useEffect(() => {
-    if (allocatedAmount > remainingDonationTotal) {
-      setAllocatedAmount(remainingDonationTotal);
-    }
-  }, [allocatedAmount, remainingDonationTotal]);
 
   const currentBid = React.useMemo((): DonationPostBid | null => {
     return incentive.options == null || customOptionSelected || selectedChoiceId != null
@@ -122,7 +118,8 @@ const DonationBidForm = (props: DonationBidFormProps) => {
         ))}
 
       <CurrencyInput
-        value={Math.min(allocatedAmount, remainingDonationTotal)}
+        key={remainingDonationTotal} // fork: 値と上限を同時に増やすと、古い上限で検証されて例外になるので作り直す
+        value={allocatedAmount}
         name="incentiveBidAmount"
         label="寄付額投票に加える金額"
         currency={event.paypalcurrency}
@@ -131,7 +128,7 @@ const DonationBidForm = (props: DonationBidFormProps) => {
             残り <strong>{remainingDonationTotalString}</strong> です。
           </React.Fragment>
         }
-        onChange={setAllocatedAmount}
+        onChange={setEnteredAmount}
         min={0}
         max={remainingDonationTotal}
       />

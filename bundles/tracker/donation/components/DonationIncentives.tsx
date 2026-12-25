@@ -29,7 +29,8 @@ const DonationIncentives = (props: DonationIncentivesProps) => {
 
   const [search, setSearch] = React.useState('');
   const [selectedIncentiveId, setSelectedIncentiveId] = React.useState<number | null>(null);
-  const [showForm, setShowForm] = React.useState(false);
+  // fork: どんな寄付額投票があるか先に見られるよう、最初から一覧を開いておく
+  const [showForm, setShowForm] = React.useState(true);
   const setShowFormTrue = React.useCallback(() => setShowForm(true), []);
   const searchResults = bids.filter(b => b.full_name.includes(search));
   const total = donation.bids.reduce((total, b) => total + b.amount, 0);

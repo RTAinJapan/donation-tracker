@@ -99,6 +99,7 @@ const renderDonate = async () => {
   return {
     ...rendered,
     getSubmitButton,
+    getSubmitBidButton,
     submitForm,
     getAddIncentivesButton,
     fillField,
@@ -174,26 +175,55 @@ describe('Donate', () => {
   });
 
   describe('adding incentives', () => {
-    it('is disabled with no amount set', async () => {
-      const { getAddIncentivesButton } = await renderDonate();
+    it('shows the incentive list before an amount is set', async () => {
+      const { getByTestId, queryByTestId } = await renderDonate();
+      expect(queryByTestId('addincentives-button')).toBeNull();
+      bids.results.forEach(b => expect(getByTestId(`incentiveform-incentive-${b.id}`)).not.toBeNull());
+    });
+
+    it('cannot add a bid until an amount is set', async () => {
+      const { fillField, fillBid, getSubmitBidButton, submitBid, submitForm } = await renderDonate();
+      const challengeId = bids.results.find(b => b.bid_type === 'challenge')?.id;
+
+      await fillBid(challengeId, {});
+      expect(getSubmitBidButton().disabled).toBe(true);
+
+      await fillField('金額', '10');
+      expect(getSubmitBidButton().disabled).toBe(false);
+      await submitBid();
+
+      await submitForm(mock, { bids: [{ id: challengeId!, amount: 10 }] });
+    });
+
+    it('closes the list after adding a bid', async () => {
+      const { fillField, fillBid, getAddIncentivesButton, submitBid, removeBid, addIncentive, getByTestId } =
+        await renderDonate();
+      const challengeId = bids.results.find(b => b.bid_type === 'challenge')?.id;
+
+      await fillField('金額', '10');
+      await fillBid(challengeId, {});
+      await submitBid();
       expect(getAddIncentivesButton().disabled).toBe(true);
+
+      await removeBid(`${challengeId}`);
+      expect(getAddIncentivesButton().disabled).toBe(false);
+      await addIncentive();
+      expect(getByTestId(`incentiveform-incentive-${challengeId}`)).not.toBeNull();
     });
 
     it('does not affect form submittability', async () => {
-      const { addIncentive, getSubmitButton, fillField } = await renderDonate();
+      const { getSubmitButton, fillField } = await renderDonate();
       await fillField('金額', '10');
-      await addIncentive();
 
       expect(getSubmitButton().disabled).toBe(false);
     });
 
     it('works with a valid bid', async () => {
-      const { addIncentive, fillField, fillBid, submitBid, submitForm } = await renderDonate();
+      const { fillField, fillBid, submitBid, submitForm } = await renderDonate();
       await fillField('金額', '10');
 
       const challengeId = bids.results.find(b => b.bid_type === 'challenge')?.id;
 
-      await addIncentive();
       await fillBid(challengeId, { amount: 4.2 });
       await submitBid();
 
@@ -202,12 +232,11 @@ describe('Donate', () => {
     });
 
     it('works with a custom bid option', async () => {
-      const { addIncentive, fillField, fillBid, submitBid, submitForm } = await renderDonate();
+      const { fillField, fillBid, submitBid, submitForm } = await renderDonate();
       await fillField('金額', '10');
 
       const choiceId = bids.results.find(b => b.bid_type === 'choice')?.id;
 
-      await addIncentive();
       await fillBid(choiceId, { choiceId: '3', amount: 3.7, custom: 'idk' });
       await submitBid();
 
@@ -216,10 +245,9 @@ describe('Donate', () => {
     });
 
     it('can remove added bids', async () => {
-      const { addIncentive, fillField, fillBid, getSubmitButton, submitBid, removeBid } = await renderDonate();
+      const { fillField, fillBid, getSubmitButton, submitBid, removeBid } = await renderDonate();
       await fillField('金額', '10');
 
-      await addIncentive();
       await fillBid('122', { choiceId: '3', amount: 3.7, custom: 'idk' });
       await submitBid();
 
