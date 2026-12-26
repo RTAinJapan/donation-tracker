@@ -1,6 +1,7 @@
 import csv
 import time
 from collections import defaultdict
+from datetime import timezone
 from decimal import Decimal
 from io import BytesIO, StringIO
 from urllib.parse import urlparse, urlunparse
@@ -16,9 +17,10 @@ from django.contrib.auth import models as auth
 from django.contrib.auth.decorators import permission_required, user_passes_test
 from django.core.files.storage import InvalidStorageError, default_storage, storages
 from django.core.validators import EmailValidator
-from django.db.models import Q, Sum
-from django.http import Http404, HttpResponse, HttpResponseRedirect
-from django.shortcuts import redirect, render
+from django.db.models import Exists, Max, OuterRef, Q, Sum
+from django.db.models.functions import TruncMinute
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
@@ -27,6 +29,7 @@ from django.views.decorators.csrf import csrf_protect
 import tracker.models.fields
 import tracker.models.tag
 from tracker import forms, logutil, models, search_filters, settings
+from tracker.util import utcnow
 
 from ..auth import send_registration_mail
 from . import inlines
@@ -200,6 +203,16 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
                 'total_watch',
                 self.admin_site.admin_view(self.total_watch),
                 name='total_watch',
+            ),
+            path(
+                'donation_graph',
+                self.admin_site.admin_view(self.donation_graph),
+                name='donation_graph',
+            ),
+            path(
+                'donation_graph/<int:pk>',
+                self.admin_site.admin_view(self.donation_graph_data),
+                name='donation_graph_data',
             ),
             path(
                 'user_autocomplete',
@@ -534,6 +547,72 @@ class EventAdmin(RelatedUserMixin, CustomModelAdmin):
             raise Http404
         return HttpResponseRedirect(
             reverse('admin:tracker_ui', kwargs=({'extra': f'total_watch/{event.id}'}))
+        )
+
+    # fork: イベントごとの寄付総額の推移グラフ
+    @staticmethod
+    @permission_required('tracker.view_donation', raise_exception=True)
+    def donation_graph(request):
+        # DonorCache と同じ条件で数える（イベントの総額と一致させる）
+        donations = models.Donation.objects.completed().filter(
+            testdonation=False, event=OuterRef('pk')
+        )
+        events = models.Event.objects.filter(Exists(donations)).order_by(
+            '-datetime', '-pk'
+        )
+        return render(
+            request,
+            'admin/tracker/donation_graph.html',
+            {
+                **admin.site.each_context(request),
+                'title': '寄付総額の推移',
+                'graph_events': [
+                    {
+                        'id': e.id,
+                        'name': e.name,
+                        'short': e.short,
+                        'url': reverse('admin:donation_graph_data', args=(e.id,)),
+                    }
+                    for e in events
+                ],
+            },
+        )
+
+    @staticmethod
+    @permission_required('tracker.view_donation', raise_exception=True)
+    def donation_graph_data(request, pk):
+        event = get_object_or_404(models.Event, pk=pk)
+        donations = models.Donation.objects.completed().filter(
+            testdonation=False, event=event
+        )
+        # 1 分ごとの合計にまとめてから累計する。寄付のない分は出力しない
+        minutes = (
+            donations.annotate(minute=TruncMinute('timereceived', tzinfo=timezone.utc))
+            .order_by('minute')
+            .values_list('minute')
+            .annotate(Sum('amount'))
+        )
+        total = Decimal(0)
+        points = []
+        for minute, amount in minutes:
+            total += amount
+            points.append(
+                [round((minute - event.datetime).total_seconds() / 60), float(total)]
+            )
+        end = models.SpeedRun.objects.filter(event=event).aggregate(
+            end=Max('endtime', filter=Q(order__isnull=False))
+        )['end']
+        return JsonResponse(
+            {
+                'currency': event.paypalcurrency,
+                'start': event.datetime.astimezone(event.timezone).isoformat(),
+                # いずれもイベント開始からの経過分
+                'end': end and round((end - event.datetime).total_seconds() / 60),
+                'now': round((utcnow() - event.datetime).total_seconds() / 60),
+                'points': points,
+                'total': float(total),
+                'count': donations.count(),
+            }
         )
 
     def donor_report(self, request, queryset):

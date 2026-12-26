@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'donation_graph.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  {{ graph_events|json_script:"donation-graph-events" }}
+  <script defer src="{% static 'donation_graph.js' %}"></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">ホーム</a> &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="donation-graph">
+    {% if graph_events %}
+      <div class="dg-controls">
+        <label>
+          表示範囲
+          <select id="dg-range">
+            <option value="event">開催期間</option>
+            <option value="all">開催前後の寄付も含む全期間</option>
+          </select>
+        </label>
+        <button type="button" class="button" id="dg-png">PNG を保存</button>
+        <button type="button" class="button" id="dg-csv">CSV を保存</button>
+      </div>
+      <fieldset class="dg-events">
+        <legend>イベント（16 件まで）</legend>
+        <div id="dg-events"></div>
+      </fieldset>
+      <p id="dg-status" role="status"></p>
+      <div id="dg-chart"></div>
+      <h2>開始からの経過日数ごとの累計</h2>
+      <div class="dg-table"><table id="dg-table"></table></div>
+    {% else %}
+      <p>寄付のあるイベントがまだありません。</p>
+    {% endif %}
+  </div>
+{% endblock %}

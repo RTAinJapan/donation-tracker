@@ -696,6 +696,68 @@ minimal@example.com
         for csv_line, expected_line in zip(lines[1:], expected):
             self.assertEqual(csv_line, expected_line)
 
+    def test_donation_graph(self):
+        other = models.Event.objects.create(
+            datetime=tomorrow_noon, name='no donations', short='empty'
+        )
+        models.SpeedRun.objects.create(
+            event=self.event, name='Run', order=1, run_time='1:00:00'
+        )
+
+        def donate(amount, **delta):
+            state = delta.pop('transactionstate', 'COMPLETED')
+            test = delta.pop('testdonation', False)
+            models.Donation.objects.create(
+                event=self.event,
+                amount=amount,
+                timereceived=today_noon + datetime.timedelta(**delta),
+                transactionstate=state,
+                testdonation=test,
+                domain='PAYPAL',
+                domainId=f'graph-{models.Donation.objects.count()}',
+            )
+
+        donate(5, minutes=10, seconds=20)
+        donate(10, minutes=-30)
+        donate(7, minutes=10, seconds=40)
+        donate(20, minutes=90)
+        donate(100, minutes=20, transactionstate='PENDING')
+        donate(100, minutes=20, testdonation=True)
+
+        response = self.client.get(reverse('admin:donation_graph'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [e['id'] for e in response.context['graph_events']], [self.event.id]
+        )
+
+        response = self.client.get(
+            reverse('admin:donation_graph_data', args=(self.event.id,))
+        )
+        data = response.json()
+        self.assertEqual(data['points'], [[-30, 10], [10, 22], [90, 42]])
+        self.assertEqual(data['total'], 42)
+        self.assertEqual(data['count'], 4)
+        self.assertEqual(data['end'], 60)
+
+        response = self.client.get(
+            reverse('admin:donation_graph_data', args=(other.id,))
+        )
+        self.assertEqual(response.json()['points'], [])
+
+        staff = User.objects.create(username='staff', is_staff=True)
+        self.client.force_login(staff)
+        for url in (
+            reverse('admin:donation_graph'),
+            reverse('admin:donation_graph_data', args=(self.event.id,)),
+        ):
+            self.assertEqual(self.client.get(url).status_code, 403)
+        staff.user_permissions.add(Permission.objects.get(codename='view_donation'))
+        for url in (
+            reverse('admin:donation_graph'),
+            reverse('admin:donation_graph_data', args=(self.event.id,)),
+        ):
+            self.assertEqual(self.client.get(url).status_code, 200)
+
     def test_event_bid_report(self):
         runs = randgen.generate_runs(self.rand, self.event, 2, ordered=True)
         closed_goal = randgen.generate_bid(

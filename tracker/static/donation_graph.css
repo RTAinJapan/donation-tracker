@@ -1,0 +1,88 @@
+#donation-graph .dg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+#donation-graph .dg-controls .button {
+  padding: 8px 14px;
+}
+
+#donation-graph .dg-events {
+  border: 1px solid var(--hairline-color);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+#dg-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+#dg-events label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#dg-status:empty {
+  display: none;
+}
+
+#dg-chart {
+  position: relative;
+  max-width: 1280px;
+}
+
+#dg-chart > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#dg-tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline-color);
+  border-radius: 4px;
+  background: var(--body-bg);
+  color: var(--body-fg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#dg-tooltip[hidden] {
+  display: none;
+}
+
+#dg-tooltip .dg-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#dg-tooltip strong {
+  flex: 0 0 100px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#donation-graph .dg-table {
+  overflow-x: auto;
+}
+
+#dg-table td,
+#dg-table th {
+  white-space: nowrap;
+}
+
+#dg-table .dg-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

@@ -36,6 +36,11 @@
         <td><a href="{% url 'admin:read_donations' %}">Read Donations</a></td>
       </tr>
     {% endif %}
+    {% if perms.tracker.view_donation %}
+      <tr>
+        <td><a href="{% url 'admin:donation_graph' %}">寄付総額の推移グラフ</a></td>
+      </tr>
+    {% endif %}
     <tr>
       <td><a href="{% url 'admin:tracker_ui' extra='total_watch/' %}">Total Watch (EXPERIMENTAL)</a></td>
     </tr>
